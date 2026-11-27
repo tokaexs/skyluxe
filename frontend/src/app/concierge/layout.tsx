@@ -21,7 +21,7 @@ const conciergeNav = [
 
 export default function ConciergeLayout({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
-  const { savedTrips, coins } = useSkyLuxeStore();
+  const { savedTrips, coins, profile } = useSkyLuxeStore();
 
   return (
     <div className="relative min-h-screen bg-[#020202] flex flex-col">
@@ -67,25 +67,16 @@ export default function ConciergeLayout({ children }: { children: React.ReactNod
       <div className="flex flex-1 pt-0 lg:pt-20 relative z-10 min-w-0">
         {/* Left Desktop Sidebar */}
         <aside data-lenis-prevent className="hidden lg:flex w-72 shrink-0 h-[calc(100vh-5rem)] sticky top-20 overflow-y-auto border-r border-white/5 bg-black/40 backdrop-blur-xl flex-col custom-scrollbar">
-          {/* AI Status */}
+          {/* Concierge identity; service health is reported by actual requests. */}
           <div className="p-6 border-b border-white/5">
             <div className="flex items-center gap-3 mb-1">
               <div className="w-8 h-8 rounded-full bg-gold/10 border border-gold/30 flex items-center justify-center">
                 <Cpu className="w-4 h-4 text-gold" />
               </div>
               <div>
-                <p className="text-white text-sm font-medium">SkyLuxe Cortex</p>
-                <div className="flex items-center gap-1.5">
-                  <span className="w-1.5 h-1.5 bg-green-400 rounded-full animate-pulse" />
-                  <span className="text-[10px] text-green-400 font-mono uppercase tracking-widest">Intelligence Online</span>
-                </div>
+                <p className="text-white text-sm font-medium">SkyLuxe Concierge</p>
+                <p className="text-[10px] text-platinum/40 font-mono uppercase tracking-widest">Travel and charter assistance</p>
               </div>
-            </div>
-            <div className="mt-4 flex items-center gap-2">
-              <div className="flex-1 h-1 bg-white/5 rounded-full overflow-hidden">
-                <div className="h-full bg-gradient-to-r from-gold/60 to-gold w-[78%] rounded-full" />
-              </div>
-              <span className="text-[10px] text-platinum/40 font-mono">78% Capacity</span>
             </div>
           </div>
 
@@ -136,7 +127,7 @@ export default function ConciergeLayout({ children }: { children: React.ReactNod
           </nav>
 
           {/* Coins footer */}
-          <div className="p-4 border-t border-white/5">
+          {profile.id && <div className="p-4 border-t border-white/5">
             <div className="flex items-center gap-3 p-3 rounded-xl bg-gold/5 border border-gold/15">
               <Zap className="w-4 h-4 text-gold shrink-0" />
               <div>
@@ -144,7 +135,7 @@ export default function ConciergeLayout({ children }: { children: React.ReactNod
                 <p className="text-white font-bold text-sm">{coins.toLocaleString()} SKY</p>
               </div>
             </div>
-          </div>
+          </div>}
         </aside>
 
         {/* Main Content */}

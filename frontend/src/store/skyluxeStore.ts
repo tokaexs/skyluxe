@@ -177,98 +177,29 @@ export const useSkyLuxeStore = create<SkyLuxeState>((set, get) => ({
     name: "",
     email: "",
     phone: "",
-    residence: "Mumbai, IND",
+    residence: "",
     avatar: "SL",
-    passport: "United States • ••••••892",
+    passport: "",
     preferences: {
-      dietary: "No shellfish. Preferred sparkling water.",
-      beverages: "Macallan 18, San Pellegrino, Espresso",
-      groundTransport: "Luxury SUV (Cadillac Escalade / Range Rover)",
-      cabinAmbiance: "Dimmed lighting during night flights. Temperature set to 21°C.",
+      dietary: "",
+      beverages: "",
+      groundTransport: "",
+      cabinAmbiance: "",
     },
   },
   
   currency: "USD",
   theme: "dark",
-  walletBalance: 450000,
-
-  
-  transactions: [
-    { id: "TX-2901", title: "Aircraft Charter: BOM - DWC", date: "May 28, 2026", amount: -51500, type: "debit", invoice: "INV-2901" },
-    { id: "TX-2800", title: "Wallet Funding via Wire", date: "May 20, 2026", amount: 250000, type: "credit" },
-    { id: "TX-1002", title: "Signature Membership Renewal", date: "Jan 01, 2026", amount: -100000, type: "debit", invoice: "INV-1002" },
-    { id: "TX-2844", title: "Catering Surcharge (BOM-DEL)", date: "May 15, 2026", amount: -1250, type: "debit", invoice: "INV-2844" },
-  ],
-  
-  savedCards: [
-    { id: "c1", brand: "Apple Pay", last4: "", exp: "Primary", primary: true },
-    { id: "c2", brand: "VISA", last4: "4242", exp: "12/28", primary: false },
-  ],
-  
-  coins: 1250,
-  
-  coupons: [
-    { brand: "Zara", offer: "₹5,000 Premium Voucher", points: 500, locked: false, img: "https://images.unsplash.com/photo-1441984904996-e0b6ba687e04?q=80&w=800", redeemed: false },
-    { brand: "Apple", offer: "AirPods Pro (2nd Gen)", points: 1000, locked: false, img: "https://images.unsplash.com/photo-1600294037681-c80b4cb5b434?q=80&w=800", redeemed: false },
-    { brand: "Air India", offer: "Complimentary Business Upgrade", points: 1500, locked: true, img: "https://images.unsplash.com/photo-1436491865332-7a61a109cc05?q=80&w=800", redeemed: false },
-    { brand: "Luxury Hotels", offer: "VIP Helicopter Transfer (DWC)", points: 3000, locked: true, img: "https://images.unsplash.com/photo-1540962351504-03099e0a754b?q=80&w=800", redeemed: false },
-    { brand: "Lounge Upgrades", offer: "Complimentary 1-Night Suite", points: 5000, locked: true, img: "https://images.unsplash.com/photo-1512453979798-5ea266f8880c?q=80&w=800", redeemed: false },
-  ],
-  
-  flights: [
-    {
-      id: "PNR-G650ER",
-      type: "private",
-      aircraft: "Gulfstream G650ER",
-      departure: { time: "09:00", code: "BOM", city: "Mumbai" },
-      arrival: { time: "11:30", code: "DWC", city: "Dubai Al Maktoum" },
-      duration: "3h 30m",
-      passengers: 3,
-      cost: 51500,
-      status: "Confirmed",
-      date: "2026-06-04",
-      catering: "Michelin-Grade Fine Dining",
-      chauffeur: "Maybach S-Class Chauffeur",
-      security: "Standard Terminal Security",
-      legs: [{ from: "Mumbai (BOM)", to: "Dubai (DWC)", date: "2026-06-04" }],
-      boardingTime: "08:30",
-      gate: "V1",
-      terminal: "VIP Terminal 1",
-    }
-  ],
-  
-  conciergeRequests: [
-    { id: "CR-1", type: "Chauffeur", details: "Maybach S-Class ground transport pickup from BOM terminal", status: "Assigned", flightId: "PNR-G650ER" }
-  ],
-  
-  chatHistory: [
-    {
-      id: "1",
-      sender: "ai",
-      text: "Good evening. I have analyzed your upcoming schedule. You have an executive summit in Dubai next Tuesday. I have pre-calculated the logistics from Mumbai (BOM) to Dubai (DWC).",
-      widget: "itinerary",
-    },
-  ],
-
-  savedTrips: [
-    {
-      id: "ST-001",
-      title: "Dubai Executive Summit",
-      destination: "Dubai, UAE",
-      dates: "Jun 4–7, 2026",
-      budget: "$58,000",
-      style: "Business",
-      itinerary: [
-        { day: 1, activities: ["Arrive DWC via Gulfstream G650ER", "Helicopter transfer to Palm Jumeirah", "Check-in Atlantis The Royal"] },
-        { day: 2, activities: ["Executive Summit — DIFC", "Dinner at Nobu Dubai", "Cigar lounge — Burj Al Arab"] },
-      ],
-      createdAt: "2026-05-28",
-    },
-  ],
-  
-  notifications: [
-    { id: "n1", title: "Flight Prepared", message: "Gulfstream G650ER is fueled and positioned at BOM VIP Terminal.", time: "2 hours ago", unread: true, type: "flight" }
-  ],
+  walletBalance: 0,
+  transactions: [],
+  savedCards: [],
+  coins: 0,
+  coupons: [],
+  flights: [],
+  conciergeRequests: [],
+  chatHistory: [],
+  savedTrips: [],
+  notifications: [],
 
   // Actions implementations
   syncUserFromClerk: (user: any) => {
@@ -330,30 +261,28 @@ export const useSkyLuxeStore = create<SkyLuxeState>((set, get) => ({
         mappedFlights.push({
           id: b.id.substring(0, 8).toUpperCase(),
           type: "commercial",
-          airline: b.flight?.airline_code === "EK" ? "Emirates" : b.flight?.airline_code === "SQ" ? "Singapore Airlines" : "Qatar Airways",
-          logo: b.flight?.airline_code === "EK" 
-            ? "https://upload.wikimedia.org/wikipedia/commons/thumb/d/d0/Emirates_logo.svg/150px-Emirates_logo.svg.png" 
-            : "https://upload.wikimedia.org/wikipedia/commons/thumb/6/69/IndiGo_Airlines_logo.svg/120px-IndiGo_Airlines_logo.svg.png",
-          aircraft: b.flight?.aircraft_id || "Airbus A350-900",
+          airline: b.flight?.airline_name || b.flight?.airline,
+          logo: b.flight?.airline_logo,
+          aircraft: b.flight?.aircraft_id || "Aircraft details unavailable",
           departure: { 
-            time: b.flight ? new Date(b.flight.departure_time).toLocaleTimeString("en-US", {hour: '2-digit', minute:'2-digit', hour12: false}) : "09:00", 
-            code: b.flight?.origin || "BOM", 
-            city: b.flight?.origin === "BOM" ? "Mumbai" : b.flight?.origin || "Mumbai" 
+            time: b.flight?.departure_time ? new Date(b.flight.departure_time).toLocaleTimeString("en-US", {hour: '2-digit', minute:'2-digit', hour12: false}) : "—",
+            code: b.flight?.origin || "—",
+            city: b.flight?.departure_city || b.flight?.origin || "—"
           },
           arrival: { 
-            time: b.flight ? new Date(b.flight.arrival_time).toLocaleTimeString("en-US", {hour: '2-digit', minute:'2-digit', hour12: false}) : "11:30", 
-            code: b.flight?.destination || "DWC", 
-            city: b.flight?.destination === "DWC" ? "Dubai Al Maktoum" : b.flight?.destination || "Dubai" 
+            time: b.flight?.arrival_time ? new Date(b.flight.arrival_time).toLocaleTimeString("en-US", {hour: '2-digit', minute:'2-digit', hour12: false}) : "—",
+            code: b.flight?.destination || "—",
+            city: b.flight?.arrival_city || b.flight?.destination || "—"
           },
-          duration: "4h 00m",
+          duration: b.flight?.duration ? `${b.flight.duration} min` : "—",
           seatNumber: b.seat_number,
           passengers: b.passengers?.length || 1,
           cost: b.total_amount,
           status: b.status,
-          date: b.flight ? new Date(b.flight.departure_time).toISOString().split("T")[0] : new Date().toISOString().split("T")[0],
-          boardingTime: b.boarding_passes?.[0]?.boarding_time || "08:15",
-          gate: b.boarding_passes?.[0]?.gate || "B3",
-          terminal: b.boarding_passes?.[0]?.terminal || "Terminal 3",
+          date: b.flight?.departure_time ? new Date(b.flight.departure_time).toISOString().split("T")[0] : "",
+          boardingTime: b.boarding_passes?.[0]?.boarding_time,
+          gate: b.boarding_passes?.[0]?.gate,
+          terminal: b.boarding_passes?.[0]?.terminal,
           bookingDbId: b.id
         });
       }
@@ -363,21 +292,18 @@ export const useSkyLuxeStore = create<SkyLuxeState>((set, get) => ({
         mappedFlights.push({
           id: c.id.substring(0, 8).toUpperCase(),
           type: "private",
-          aircraft: "Gulfstream G700",
-          departure: { time: "09:00", code: c.legs?.[0]?.from || "BOM", city: c.legs?.[0]?.from === "BOM" ? "Mumbai" : c.legs?.[0]?.from || "Mumbai" },
-          arrival: { time: "11:30", code: c.legs?.[c.legs.length - 1]?.to || "DWC", city: c.legs?.[c.legs.length - 1]?.to === "DWC" ? "Dubai Al Maktoum" : c.legs?.[c.legs.length - 1]?.to || "Dubai" },
-          duration: `${c.legs?.length * 3.5}h`,
-          passengers: c.legs?.[0]?.passengers || 4,
-          cost: c.price,
+          aircraft: c.aircraft?.model || c.aircraft_name || "Private charter",
+          departure: { time: "—", code: c.legs?.[0]?.from || "—", city: c.legs?.[0]?.from || "—" },
+          arrival: { time: "—", code: c.legs?.[c.legs.length - 1]?.to || "—", city: c.legs?.[c.legs.length - 1]?.to || "—" },
+          duration: "Not confirmed",
+          passengers: c.passenger_count || c.legs?.[0]?.passengers || 0,
+          cost: c.price ?? 0,
           status: c.status,
-          date: c.legs?.[0]?.date || new Date().toISOString().split("T")[0],
+          date: c.legs?.[0]?.date || (c.created_at ? new Date(c.created_at).toISOString().split("T")[0] : ""),
           legs: c.legs,
           catering: c.catering,
           chauffeur: c.chauffeur,
           security: c.security,
-          boardingTime: "08:30",
-          gate: "V1",
-          terminal: "VIP Terminal",
           bookingDbId: c.id
         });
       }
@@ -387,15 +313,15 @@ export const useSkyLuxeStore = create<SkyLuxeState>((set, get) => ({
           id: user.id,
           name: `${user.first_name || user.firstName || ""} ${user.last_name || user.lastName || ""}`.trim(),
           email: user.email,
-          phone: user.phone || "+1 (555) 019-9233",
-          residence: user.country || "Mumbai, IND",
-          avatar: `${(user.first_name || user.firstName || "E")[0] || ""}${(user.last_name || user.lastName || "S")[0] || ""}`.toUpperCase() || "ES",
-          passport: "United States • ••••••892",
+          phone: user.phone || "",
+          residence: user.country || "",
+          avatar: `${(user.first_name || user.firstName || "")[0] || ""}${(user.last_name || user.lastName || "")[0] || ""}`.toUpperCase() || "SL",
+          passport: "",
           preferences: {
-            dietary: "No shellfish. Preferred sparkling water.",
-            beverages: "Macallan 18, San Pellegrino, Espresso",
-            groundTransport: "Luxury SUV (Cadillac Escalade / Range Rover)",
-            cabinAmbiance: "Dimmed lighting during night flights. Temperature set to 21°C."
+            dietary: "",
+            beverages: "",
+            groundTransport: "",
+            cabinAmbiance: ""
           },
           role: user.role || "user",
           membership: user.membership || "none",
@@ -424,14 +350,14 @@ export const useSkyLuxeStore = create<SkyLuxeState>((set, get) => ({
             redeemed: isRedeemed
           };
         }) : [],
-        flights: mappedFlights.length > 0 ? mappedFlights : get().flights,
+        flights: mappedFlights,
         conciergeRequests: concierge.length > 0 ? concierge.map((req: any) => ({
           id: req.id,
           type: req.type,
           details: req.details,
           status: req.status,
           createdAt: req.created_at
-        })) : get().conciergeRequests,
+        })) : [],
         notifications: notifications.length > 0 ? notifications.map((notif: any) => ({
           id: notif.id,
           title: notif.title,
@@ -439,7 +365,7 @@ export const useSkyLuxeStore = create<SkyLuxeState>((set, get) => ({
           time: new Date(notif.created_at).toLocaleTimeString("en-US", {hour: '2-digit', minute:'2-digit'}),
           unread: notif.unread,
           type: notif.type
-        })) : get().notifications
+        })) : []
       });
     } catch (e) {
       console.error("Failed to fetch dashboard data:", e);
@@ -534,7 +460,7 @@ export const useSkyLuxeStore = create<SkyLuxeState>((set, get) => ({
     try {
       if (booking.type === "commercial") {
         const flights = await api.get<any[]>("/flights");
-        const match = flights[0]; // Take first seeded flight as route fallback
+        const match = flights[0];
         const response = await api.post<any>(`/bookings/?user_id=${profile.id}`, {
           flight_id: match ? match.id : "00000000-0000-0000-0000-000000000000",
           total_amount: booking.cost,
@@ -549,7 +475,7 @@ export const useSkyLuxeStore = create<SkyLuxeState>((set, get) => ({
         };
       } else {
         const jets = await api.get<any[]>("/jets");
-        // Try matching selected aircraft model to seeded private aircrafts
+        // Match the selected model to a real private aircraft record.
         const match = jets.find(j => j.model.toLowerCase() === booking.aircraft.toLowerCase()) || jets[0];
         const response = await api.post<any>(`/bookings/charter?user_id=${profile.id}`, {
           aircraft_id: match ? match.id : "00000000-0000-0000-0000-000000000000",

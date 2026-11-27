@@ -2,13 +2,12 @@
 
 import { motion, AnimatePresence } from "framer-motion";
 import GlassNavbar from "@/components/ui/GlassNavbar";
-import { Mic, Send, Sparkles, MapPin, Calendar, PlaneTakeoff, Navigation, Wind, ShieldCheck, ArrowRight, X, Activity, ChevronDown, ChevronUp, AlertTriangle, CheckCircle2, XCircle, Loader2 } from "lucide-react";
+import { Mic, Send, Sparkles, MapPin, PlaneTakeoff, Navigation, Wind, ShieldCheck, ArrowRight, AlertTriangle, CheckCircle2, XCircle, Loader2 } from "lucide-react";
 import AtmosphericGlobe from "@/components/3d/AtmosphericGlobe";
 import { useState, useRef, useEffect } from "react";
 import { useRouter } from "next/navigation";
 import Image from "next/image";
 import { useSkyLuxeStore } from "@/store/skyluxeStore";
-import { HeroSection } from "@/components/ui/hero-section-dark";
 import { sendChatMessage, approveProposal, rejectProposal, toAiError, type ApprovalProposal } from "@/lib/aiApi";
 import { useAuth } from "@/context/AuthContext";
 
@@ -54,8 +53,6 @@ export default function ConciergeAI() {
   const newId = () => `m${nextIdRef.current++}`;
 
   // Modals state
-  const [activeModal, setActiveModal] = useState<'routeOptimization' | 'approveRoute' | 'destinationBrief' | null>(null);
-  const [showBriefing, setShowBriefing] = useState(false);
 
   // Auto-scroll chat
   useEffect(() => {
@@ -176,59 +173,8 @@ export default function ConciergeAI() {
             </div>
             <h1 className="text-4xl font-serif font-bold text-white tracking-tight">Executive AI Operator</h1>
           </div>
-          <div className="flex items-center gap-4">
-            <button
-              onClick={() => setShowBriefing(!showBriefing)}
-              className="px-4 py-2 rounded-xl bg-gold/10 hover:bg-gold/20 border border-gold/30 text-gold text-xs font-mono uppercase tracking-wider flex items-center gap-2 transition-all cursor-pointer"
-            >
-              <Sparkles className="w-3.5 h-3.5" />
-              {showBriefing ? "Hide AI Overview" : "Explore Cortex AI"}
-              {showBriefing ? <ChevronUp className="w-3.5 h-3.5" /> : <ChevronDown className="w-3.5 h-3.5" />}
-            </button>
-            <div className="text-right hidden md:block">
-              <p className="text-xs text-platinum/40 uppercase tracking-widest font-mono mb-1">System Status</p>
-              <div className="flex items-center gap-2 text-sm text-green-400 font-mono">
-                <span className="w-2 h-2 rounded-full bg-green-500 animate-pulse" />
-                Intelligence Online
-              </div>
-            </div>
-          </div>
+          <p className="hidden md:block text-xs uppercase tracking-widest font-mono text-platinum/40">Private travel and charter concierge</p>
         </motion.div>
-
-        {/* Expandable Hero Briefing Section */}
-        <AnimatePresence>
-          {showBriefing && (
-            <motion.div
-              initial={{ opacity: 0, height: 0 }}
-              animate={{ opacity: 1, height: "auto" }}
-              exit={{ opacity: 0, height: 0 }}
-              transition={{ duration: 0.4 }}
-              className="mb-8 overflow-hidden rounded-3xl border border-gold/30 bg-onyx/80 backdrop-blur-xl shadow-2xl"
-            >
-              <HeroSection
-                title="CORTEX NEURAL DESK • v4.2"
-                subtitle={{
-                  regular: "Autonomous private aviation & ",
-                  gradient: "cognitive AI concierge.",
-                }}
-                description="Harness hyper-intelligent routing algorithms, instant empty leg clearances, bespoke in-flight culinary curation, and 24/7 sovereign dispatch."
-                ctaText="Direct Command Mode"
-                ctaHref="#neural-chat-console"
-                bottomImage={{
-                  light: "https://images.unsplash.com/photo-1540962351504-03099e0a754b?q=80&w=1600&auto=format&fit=crop",
-                  dark: "https://images.unsplash.com/photo-1508873696983-2df5293cb32f?q=80&w=1600&auto=format&fit=crop",
-                }}
-                gridOptions={{
-                  angle: 65,
-                  cellSize: 50,
-                  opacity: 0.35,
-                  lightLineColor: "#D4AF37",
-                  darkLineColor: "#D4AF37",
-                }}
-              />
-            </motion.div>
-          )}
-        </AnimatePresence>
 
         {/* Multi-Panel AI Workspace */}
         <div className="flex-1 grid grid-cols-1 lg:grid-cols-12 lg:grid-rows-1 gap-6 min-h-0 overflow-hidden">
@@ -265,9 +211,6 @@ export default function ConciergeAI() {
                 <div className="flex justify-between items-center">
                   <span className="text-white text-sm">Scheduled destinations</span>
                   <span className="text-platinum/50 text-xs">Flight records</span>
-                </div>
-                <div className="w-full h-1 bg-white/10 rounded-full overflow-hidden">
-                  <div className="w-3/4 h-full bg-gold rounded-full" />
                 </div>
                 <p className="text-xs text-platinum/60 font-light">Ask Destination Intelligence to list destinations served by future scheduled flights.</p>
               </div>
@@ -481,120 +424,6 @@ export default function ConciergeAI() {
         </div>
       </div>
 
-      {/* Modals */}
-      <AnimatePresence>
-        {activeModal === 'routeOptimization' && (
-          <ModalOverlay onClose={() => setActiveModal(null)} title="Intelligence: Route Optimization">
-            <div className="p-6">
-              <div className="relative h-64 rounded-2xl overflow-hidden border border-white/10 mb-6">
-                <div className="absolute inset-0 bg-[url('https://images.unsplash.com/photo-1451187580459-43490279c0fa?q=80&w=1500&auto=format&fit=crop')] bg-cover bg-center opacity-60" />
-                <div className="absolute inset-0 bg-gradient-to-b from-transparent to-onyx/90" />
-                
-                {/* SVG Route Line */}
-                <svg className="absolute inset-0 w-full h-full" viewBox="0 0 100 100" preserveAspectRatio="none">
-                  <path d="M 20 80 Q 50 20 80 50" fill="none" stroke="rgba(212,175,55,0.8)" strokeWidth="0.5" strokeDasharray="1 1" className="animate-pulse" />
-                  <circle cx="20" cy="80" r="1.5" fill="#D4AF37" />
-                  <circle cx="80" cy="50" r="1.5" fill="#D4AF37" />
-                </svg>
-
-                <div className="absolute bottom-4 left-4 right-4 flex justify-between text-white">
-                  <div>
-                    <p className="text-2xl font-serif">BOM</p>
-                    <p className="text-xs text-platinum/50">Mumbai, India</p>
-                  </div>
-                  <div className="text-right">
-                    <p className="text-2xl font-serif">DWC</p>
-                    <p className="text-xs text-platinum/50">Dubai, UAE</p>
-                  </div>
-                </div>
-              </div>
-              
-              <div className="grid grid-cols-2 gap-4">
-                <div className="p-4 bg-white/5 rounded-xl border border-white/5">
-                  <Activity className="w-5 h-5 text-gold mb-2" />
-                  <p className="text-xs text-platinum/50 uppercase">Fuel Efficiency</p>
-                  <p className="text-lg text-green-400 font-medium">+14% Optimized</p>
-                </div>
-                <div className="p-4 bg-white/5 rounded-xl border border-white/5">
-                  <Wind className="w-5 h-5 text-gold mb-2" />
-                  <p className="text-xs text-platinum/50 uppercase">Flight Time</p>
-                  <p className="text-lg text-white font-medium">-22 Minutes</p>
-                </div>
-              </div>
-            </div>
-          </ModalOverlay>
-        )}
-
-        {activeModal === 'approveRoute' && (
-          <ModalOverlay onClose={() => setActiveModal(null)} title="Approve Flight Operations">
-            <div className="p-6 space-y-6">
-              <div className="glass-panel p-5 rounded-2xl border border-gold/30 bg-gold/5 flex items-center justify-between">
-                <div>
-                  <p className="text-white font-medium">BOM <ArrowRight className="w-4 h-4 inline mx-1 text-gold" /> DWC</p>
-                  <p className="text-xs text-platinum/50 mt-1">Gulfstream G650ER • 4 Passengers</p>
-                </div>
-                <div className="text-right">
-                  <p className="text-xl font-bold text-white">$45,500</p>
-                  <p className="text-xs text-platinum/50 mt-1">Estimated Cost</p>
-                </div>
-              </div>
-              
-              <div className="space-y-4">
-                <h4 className="text-sm font-medium text-white">Concierge Add-ons</h4>
-                <label className="flex items-center gap-3 p-3 rounded-xl border border-white/10 bg-white/5 hover:border-gold/30 cursor-pointer transition-colors">
-                  <input type="checkbox" className="accent-gold w-4 h-4" defaultChecked />
-                  <div className="flex-1">
-                    <p className="text-sm text-white">Helicopter Transfer to Palm Jumeirah</p>
-                    <p className="text-xs text-platinum/50">+$2,100</p>
-                  </div>
-                </label>
-                <label className="flex items-center gap-3 p-3 rounded-xl border border-white/10 bg-white/5 hover:border-gold/30 cursor-pointer transition-colors">
-                  <input type="checkbox" className="accent-gold w-4 h-4" defaultChecked />
-                  <div className="flex-1">
-                    <p className="text-sm text-white">Michelin-grade In-Flight Catering</p>
-                    <p className="text-xs text-platinum/50">Complimentary (Elite Tier)</p>
-                  </div>
-                </label>
-              </div>
-
-              <button 
-                onClick={() => window.location.href='/checkout'}
-                className="w-full py-4 rounded-xl bg-gold text-onyx font-bold text-lg hover:bg-gold-light transition-colors shadow-[0_0_15px_rgba(212,175,55,0.3)]"
-              >
-                Proceed to Secure Checkout
-              </button>
-            </div>
-          </ModalOverlay>
-        )}
-
-        {activeModal === 'destinationBrief' && (
-          <ModalOverlay onClose={() => setActiveModal(null)} title="Intelligence: Dubai Marina Brief">
-            <div className="relative h-48">
-              <div className="absolute inset-0 bg-[url('https://images.unsplash.com/photo-1512453979798-5ea266f8880c?q=80&w=1500&auto=format&fit=crop')] bg-cover bg-center" />
-              <div className="absolute inset-0 bg-gradient-to-t from-onyx to-transparent" />
-            </div>
-            <div className="p-6 relative z-10 -mt-10">
-              <h3 className="text-3xl font-serif font-bold text-white mb-2">Dubai, UAE</h3>
-              <p className="text-platinum/60 text-sm leading-relaxed mb-6">
-                The global epicenter of luxury. Al Maktoum International (DWC) offers seamless VIP clearance. We have secured priority landing slots for SkyLuxe members avoiding commercial airspace congestion.
-              </p>
-              <h4 className="text-sm font-medium text-gold mb-3 uppercase tracking-widest">SkyLuxe Partner Experiences</h4>
-              <ul className="space-y-3">
-                <li className="flex items-center gap-3 text-sm text-white">
-                  <div className="w-1.5 h-1.5 rounded-full bg-gold" /> VIP Access to Burj Al Arab helipad
-                </li>
-                <li className="flex items-center gap-3 text-sm text-white">
-                  <div className="w-1.5 h-1.5 rounded-full bg-gold" /> Reserved docking at Dubai Marina Yacht Club
-                </li>
-                <li className="flex items-center gap-3 text-sm text-white">
-                  <div className="w-1.5 h-1.5 rounded-full bg-gold" /> Exclusive tables at CE LA VI
-                </li>
-              </ul>
-            </div>
-          </ModalOverlay>
-        )}
-      </AnimatePresence>
-
     </div>
   );
 }
@@ -735,33 +564,5 @@ function ApprovalCard({ approval, onDecide, onOpenItinerary }: {
         </>
       )}
     </div>
-  );
-}
-
-function ModalOverlay({ children, onClose, title }: { children: React.ReactNode, onClose: () => void, title: string }) {
-  return (
-    <motion.div 
-      initial={{ opacity: 0 }}
-      animate={{ opacity: 1 }}
-      exit={{ opacity: 0 }}
-      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm"
-    >
-      <motion.div 
-        initial={{ scale: 0.95, opacity: 0, y: 20 }}
-        animate={{ scale: 1, opacity: 1, y: 0 }}
-        exit={{ scale: 0.95, opacity: 0, y: 20 }}
-        className="w-full max-w-lg glass-panel rounded-3xl border border-white/10 shadow-2xl overflow-hidden flex flex-col max-h-[90vh]"
-      >
-        <div className="p-4 border-b border-white/10 flex justify-between items-center bg-onyx/80">
-          <h3 className="text-sm font-medium text-platinum/80 uppercase tracking-widest">{title}</h3>
-          <button onClick={onClose} className="p-2 rounded-full hover:bg-white/10 text-white transition-colors">
-            <X className="w-5 h-5" />
-          </button>
-        </div>
-        <div data-lenis-prevent className="overflow-y-auto custom-scrollbar">
-          {children}
-        </div>
-      </motion.div>
-    </motion.div>
   );
 }
