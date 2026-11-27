@@ -1,0 +1,658 @@
+diff --git a/agents/core/llm.js b/agents/core/llm.js
+index db99552..bd96f82 100644
+--- a/agents/core/llm.js
++++ b/agents/core/llm.js
+@@ -15,7 +15,8 @@ const getClient = () => {
+   if (!client) {
+     const OpenAI = require('openai');
+     client = new OpenAI({
+-      baseURL: 'https://openrouter.ai/api/v1',
++      // Override for gateways / local test doubles; defaults to OpenRouter.
++      baseURL: process.env.OPENROUTER_BASE_URL || 'https://openrouter.ai/api/v1',
+       apiKey: process.env.OPENROUTER_API_KEY,
+       defaultHeaders: {
+         'HTTP-Referer': process.env.AI_REFERER || 'http://localhost:5000',
+diff --git a/frontend/src/app/concierge/page.tsx b/frontend/src/app/concierge/page.tsx
+index 55d4526..8157548 100644
+--- a/frontend/src/app/concierge/page.tsx
++++ b/frontend/src/app/concierge/page.tsx
+@@ -2,18 +2,28 @@
+ 
+ import { motion, AnimatePresence } from "framer-motion";
+ import GlassNavbar from "@/components/ui/GlassNavbar";
+-import { Mic, Send, Sparkles, MapPin, Calendar, PlaneTakeoff, Navigation, Wind, ShieldCheck, ArrowRight, X, Activity, ChevronDown, ChevronUp } from "lucide-react";
++import { Mic, Send, Sparkles, MapPin, Calendar, PlaneTakeoff, Navigation, Wind, ShieldCheck, ArrowRight, X, Activity, ChevronDown, ChevronUp, AlertTriangle, CheckCircle2, XCircle, Loader2 } from "lucide-react";
+ import AtmosphericGlobe from "@/components/3d/AtmosphericGlobe";
+ import { useState, useRef, useEffect } from "react";
+ import Image from "next/image";
+ import { useSkyLuxeStore } from "@/store/skyluxeStore";
+ import { HeroSection } from "@/components/ui/hero-section-dark";
++import { sendChatMessage, approveProposal, rejectProposal, toAiError, type ApprovalProposal } from "@/lib/aiApi";
++
++type ApprovalCardState = Omit<ApprovalProposal, 'status'> & {
++  conversationId: string;
++  status: 'pending' | 'submitting' | 'approved' | 'rejected' | 'failed';
++  result?: { requestId?: string; message?: string };
++  error?: string;
++};
+ 
+ type Message = {
+   id: string;
+   sender: 'ai' | 'user';
+   text: string;
+   widget?: 'itinerary' | 'approval';
++  approvals?: ApprovalCardState[];
++  isError?: boolean;
+ };
+ 
+ export default function ConciergeAI() {
+@@ -21,16 +31,21 @@ export default function ConciergeAI() {
+   const userName = profile?.name ? profile.name.split(" ")[0] : "Commander";
+   const [messages, setMessages] = useState<Message[]>([
+     {
+-      id: "1",
++      id: "m0",
+       sender: 'ai',
+-      text: `Good evening, ${userName}. I have analyzed your upcoming schedule. You have an executive summit in Dubai next Tuesday. I have pre-calculated the logistics from Mumbai (BOM) to Dubai (DWC).`,
+-      widget: 'itinerary'
++      text: `Good evening, ${userName}. I am your SkyLuxe concierge. I can search our private fleet, prepare charter requests for your approval, and arrange ground, dining and airport services. How may I assist you?`
+     }
+   ]);
+   const [inputValue, setInputValue] = useState("");
+   const [isTyping, setIsTyping] = useState(false);
+   const chatRef = useRef<HTMLDivElement>(null);
+ 
++  // Backend conversation (the server stores the history; we only send the id back)
++  const [conversationId, setConversationId] = useState<string | null>(null);
++  const inFlightRef = useRef(false); // blocks duplicate submits before state re-renders
++  const nextIdRef = useRef(1);
++  const newId = () => `m${nextIdRef.current++}`;
++
+   // Modals state
+   const [activeModal, setActiveModal] = useState<'routeOptimization' | 'approveRoute' | 'destinationBrief' | null>(null);
+   const [showBriefing, setShowBriefing] = useState(false);
+@@ -42,37 +57,71 @@ export default function ConciergeAI() {
+     }
+   }, [messages, isTyping]);
+ 
+-  const handleSend = (e?: React.FormEvent) => {
++  const handleSend = async (e?: React.FormEvent) => {
+     if (e) e.preventDefault();
+-    if (!inputValue.trim()) return;
++    const userMessage = inputValue.trim();
++    if (!userMessage || inFlightRef.current) return;
+ 
+-    const userMessage = inputValue;
++    inFlightRef.current = true;
+     setInputValue("");
+-    
+-    setMessages(prev => [...prev, { id: Date.now().toString(), sender: 'user', text: userMessage }]);
++    setMessages(prev => [...prev, { id: newId(), sender: 'user', text: userMessage }]);
+     setIsTyping(true);
+ 
+-    // Simulate AI thinking and responding
+-    setTimeout(() => {
+-      setIsTyping(false);
+-      
+-      let aiResponseText = "I have processed your request. The Gulfstream G650ER is available for immediate deployment.";
+-      let widgetType: any = undefined;
+-
+-      if (userMessage.toLowerCase().includes("book") || userMessage.toLowerCase().includes("approve")) {
+-        aiResponseText = "Excellent. I have initiated the booking protocol for the Mumbai to Dubai route. Shall I finalize the transaction?";
+-        widgetType = 'approval';
+-      } else if (userMessage.toLowerCase().includes("hotel") || userMessage.toLowerCase().includes("stay")) {
+-        aiResponseText = "I highly recommend the Burj Al Arab or the Atlantis The Royal for your stay in Dubai. I can secure the Royal Suite immediately with your Founder's Club privileges.";
+-      }
+-
+-      setMessages(prev => [...prev, { 
+-        id: (Date.now() + 1).toString(), 
+-        sender: 'ai', 
+-        text: aiResponseText,
+-        widget: widgetType
++    try {
++      const res = await sendChatMessage({ message: userMessage, conversationId });
++      setConversationId(res.conversationId);
++      setMessages(prev => [...prev, {
++        id: newId(),
++        sender: 'ai',
++        text: res.reply,
++        widget: res.approvals.length > 0 ? 'approval' : undefined,
++        approvals: res.approvals.map(a => ({
++          messageId: a.messageId,
++          action: a.action,
++          summary: a.summary,
++          payload: a.payload,
++          conversationId: res.conversationId,
++          status: 'pending' as const,
++        })),
+       }]);
+-    }, 2500);
++    } catch (err) {
++      const apiErr = toAiError(err);
++      // The stored conversation is gone or isn't ours: start a fresh one on the next message.
++      if (apiErr.kind === 'not_found') setConversationId(null);
++      setMessages(prev => [...prev, { id: newId(), sender: 'ai', text: apiErr.message, isError: true }]);
++    } finally {
++      setIsTyping(false);
++      inFlightRef.current = false;
++    }
++  };
++
++  const updateApproval = (messageId: string, patch: Partial<ApprovalCardState>) => {
++    setMessages(prev => prev.map(m =>
++      m.approvals?.some(a => a.messageId === messageId)
++        ? { ...m, approvals: m.approvals.map(a => a.messageId === messageId ? { ...a, ...patch } : a) }
++        : m
++    ));
++  };
++
++  // The backend approval executor creates the request; the frontend never does.
++  const decideApproval = async (approval: ApprovalCardState, decision: 'approve' | 'reject') => {
++    if (approval.status === 'submitting') return;
++    updateApproval(approval.messageId, { status: 'submitting', error: undefined });
++    try {
++      const call = decision === 'approve' ? approveProposal : rejectProposal;
++      const result = await call({ conversationId: approval.conversationId, messageId: approval.messageId });
++      updateApproval(approval.messageId, {
++        status: result.status,
++        result: { requestId: result.requestId, message: result.message },
++      });
++    } catch (err) {
++      const apiErr = toAiError(err);
++      // Connection problems leave the proposal actionable; refusals are final.
++      updateApproval(approval.messageId, {
++        status: apiErr.retryable ? 'pending' : 'failed',
++        error: apiErr.message,
++      });
++    }
+   };
+ 
+   return (
+@@ -238,8 +287,15 @@ export default function ConciergeAI() {
+                       </div>
+                     )}
+ 
+-                    <div className={`p-5 rounded-2xl ${msg.sender === 'ai' ? 'glass-panel border-white/10 rounded-tl-sm backdrop-blur-xl bg-onyx/60' : 'bg-gradient-to-br from-onyx-light to-onyx border border-white/10 rounded-tr-sm shadow-xl'}`}>
+-                      <p className="text-white leading-relaxed font-light">{msg.text}</p>
++                    <div className={`p-5 rounded-2xl ${msg.sender === 'ai' ? `glass-panel ${msg.isError ? 'border-red-500/40' : 'border-white/10'} rounded-tl-sm backdrop-blur-xl bg-onyx/60` : 'bg-gradient-to-br from-onyx-light to-onyx border border-white/10 rounded-tr-sm shadow-xl'}`}>
++                      {msg.isError ? (
++                        <div className="flex items-start gap-3">
++                          <AlertTriangle className="w-4 h-4 text-red-400 mt-1 shrink-0" />
++                          <p className="text-white leading-relaxed font-light">{msg.text}</p>
++                        </div>
++                      ) : (
++                        <p className="text-white leading-relaxed font-light whitespace-pre-wrap">{msg.text}</p>
++                      )}
+                       
+                       {/* Widgets */}
+                       {msg.widget === 'itinerary' && (
+@@ -267,16 +323,9 @@ export default function ConciergeAI() {
+                         </div>
+                       )}
+ 
+-                      {msg.widget === 'approval' && (
+-                        <div className="mt-4">
+-                          <button 
+-                            onClick={() => setActiveModal('approveRoute')}
+-                            className="w-full py-3 rounded-xl bg-gold text-onyx font-bold hover:bg-gold-light transition-colors text-sm shadow-[0_0_15px_rgba(212,175,55,0.3)] flex items-center justify-center gap-2"
+-                          >
+-                            Approve Flight Operations <ArrowRight className="w-4 h-4" />
+-                          </button>
+-                        </div>
+-                      )}
++                      {msg.widget === 'approval' && msg.approvals?.map((approval) => (
++                        <ApprovalCard key={approval.messageId} approval={approval} onDecide={decideApproval} />
++                      ))}
+                     </div>
+                   </motion.div>
+                 ))}
+@@ -324,7 +373,7 @@ export default function ConciergeAI() {
+                   placeholder="Initiate command, request a flight, or ask for global intelligence..." 
+                   className="w-full bg-white/5 border border-white/10 rounded-2xl py-5 pl-14 pr-16 text-white placeholder-platinum/30 focus:outline-none focus:border-gold/50 focus:ring-1 focus:ring-gold/50 transition-all font-light shadow-inner"
+                 />
+-                <button type="submit" disabled={!inputValue.trim()} className="absolute right-3 p-2.5 rounded-xl bg-gold text-onyx hover:bg-gold-light transition-colors shadow-[0_0_15px_rgba(212,175,55,0.4)] disabled:opacity-50">
++                <button type="submit" disabled={!inputValue.trim() || isTyping} className="absolute right-3 p-2.5 rounded-xl bg-gold text-onyx hover:bg-gold-light transition-colors shadow-[0_0_15px_rgba(212,175,55,0.4)] disabled:opacity-50">
+                   <Send className="w-5 h-5 ml-0.5" />
+                 </button>
+               </form>
+@@ -488,6 +537,139 @@ export default function ConciergeAI() {
+   );
+ }
+ 
++function formatDate(d?: string) {
++  if (!d) return "-";
++  const parsed = new Date(`${d}T00:00:00`);
++  return Number.isNaN(parsed.getTime())
++    ? d
++    : parsed.toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" });
++}
++
++function ApprovalCard({ approval, onDecide }: {
++  approval: ApprovalCardState;
++  onDecide: (approval: ApprovalCardState, decision: 'approve' | 'reject') => void;
++}) {
++  const p = approval.payload || {};
++  const dep = p.departure;
++  const arr = p.arrival;
++  const isCharter = approval.action === 'propose_charter_request' && dep && arr;
++  const isService = approval.action === 'propose_concierge_request';
++  const busy = approval.status === 'submitting';
++  const actionable = approval.status === 'pending' || busy;
++
++  const heading = isCharter ? 'Charter Request' : isService ? 'Concierge Request' : 'Proposed Action';
++  const statusLabel = {
++    pending: 'Awaiting approval',
++    submitting: 'Submitting...',
++    approved: 'Submitted',
++    rejected: 'Dismissed',
++    failed: 'Not completed',
++  }[approval.status];
++
++  return (
++    <div className="mt-4 p-4 rounded-xl bg-black/40 border border-gold/20" data-testid="approval-card">
++      <div className="flex justify-between items-center mb-4">
++        <span className="text-gold text-xs uppercase tracking-widest font-mono">{heading}</span>
++        <span className="text-platinum/40 text-xs font-mono">{statusLabel}</span>
++      </div>
++
++      {isCharter && (
++        <>
++          <div className="flex items-center justify-between gap-4">
++            <div className="text-center">
++              <p className="text-2xl font-serif text-white">{String(dep.airport || '').toUpperCase()}</p>
++              <p className="text-xs text-platinum/50">{dep.city}</p>
++            </div>
++            <div className="flex-1 flex flex-col items-center">
++              <PlaneTakeoff className="w-5 h-5 text-gold mb-1" />
++              <div className="w-full border-t border-dashed border-gold/30" />
++            </div>
++            <div className="text-center">
++              <p className="text-2xl font-serif text-white">{String(arr.airport || '').toUpperCase()}</p>
++              <p className="text-xs text-platinum/50">{arr.city}</p>
++            </div>
++          </div>
++          <div className="grid grid-cols-3 gap-3 mt-4 text-center">
++            <div className="p-2 rounded-lg bg-white/5 border border-white/5">
++              <p className="text-[10px] text-platinum/40 uppercase tracking-widest">Date</p>
++              <p className="text-xs text-white mt-1">{formatDate(dep.date)}</p>
++            </div>
++            <div className="p-2 rounded-lg bg-white/5 border border-white/5">
++              <p className="text-[10px] text-platinum/40 uppercase tracking-widest">Departure</p>
++              <p className="text-xs text-white mt-1">{dep.time}</p>
++            </div>
++            <div className="p-2 rounded-lg bg-white/5 border border-white/5">
++              <p className="text-[10px] text-platinum/40 uppercase tracking-widest">Guests</p>
++              <p className="text-xs text-white mt-1">{p.passengers}</p>
++            </div>
++          </div>
++          {p.specialRequests && (
++            <p className="mt-3 text-xs text-platinum/60 font-light">Special requests: {p.specialRequests}</p>
++          )}
++        </>
++      )}
++
++      {isService && p.details && (
++        <p className="text-xs text-platinum/60 font-light">
++          <span className="text-platinum/40 uppercase tracking-widest text-[10px] mr-2">{String(p.type || '').replace(/_/g, ' ')}</span>
++          {p.details}
++        </p>
++      )}
++
++      <p className="mt-3 text-sm text-white/90 font-light">{approval.summary}</p>
++
++      {approval.status === 'approved' && (
++        <div className="mt-4 p-3 rounded-xl border border-green-500/30 bg-green-500/5 flex gap-3 items-start">
++          <CheckCircle2 className="w-4 h-4 text-green-400 mt-0.5 shrink-0" />
++          <div className="text-xs">
++            <p className="text-green-300">{approval.result?.message || 'Your request has been submitted.'}</p>
++            {approval.result?.requestId && (
++              <p className="text-platinum/40 font-mono mt-1">Ref: {approval.result.requestId}</p>
++            )}
++          </div>
++        </div>
++      )}
++
++      {approval.status === 'rejected' && (
++        <div className="mt-4 p-3 rounded-xl border border-white/10 bg-white/5 flex gap-3 items-center">
++          <XCircle className="w-4 h-4 text-platinum/50 shrink-0" />
++          <p className="text-xs text-platinum/60">Request dismissed. Nothing was submitted.</p>
++        </div>
++      )}
++
++      {approval.error && (
++        <p className="mt-3 text-xs text-red-300 flex gap-2 items-start">
++          <AlertTriangle className="w-3.5 h-3.5 mt-0.5 shrink-0" /> {approval.error}
++        </p>
++      )}
++
++      {actionable && (
++        <>
++          <div className="mt-4 grid grid-cols-3 gap-3">
++            <button
++              onClick={() => onDecide(approval, 'approve')}
++              disabled={busy}
++              className="col-span-2 py-3 rounded-xl bg-gold text-onyx font-bold hover:bg-gold-light transition-colors text-sm shadow-[0_0_15px_rgba(212,175,55,0.3)] flex items-center justify-center gap-2 disabled:opacity-60"
++            >
++              {busy ? <Loader2 className="w-4 h-4 animate-spin" /> : <>Approve Request <ArrowRight className="w-4 h-4" /></>}
++            </button>
++            <button
++              onClick={() => onDecide(approval, 'reject')}
++              disabled={busy}
++              className="py-3 rounded-xl border border-white/15 bg-white/5 text-platinum/70 hover:border-white/30 hover:text-white transition-colors text-sm disabled:opacity-60"
++            >
++              Dismiss
++            </button>
++          </div>
++          <p className="mt-3 text-[10px] text-platinum/40 font-light">
++            Approving submits this request to SkyLuxe operations. Nothing is charged at this step.
++          </p>
++        </>
++      )}
++    </div>
++  );
++}
++
+ function ModalOverlay({ children, onClose, title }: { children: React.ReactNode, onClose: () => void, title: string }) {
+   return (
+     <motion.div 
+diff --git a/frontend/src/lib/aiApi.ts b/frontend/src/lib/aiApi.ts
+new file mode 100644
+index 0000000..2fe7728
+--- /dev/null
++++ b/frontend/src/lib/aiApi.ts
+@@ -0,0 +1,211 @@
++/**
++ * Client for the Express AI agent backend (routes/ai.js).
++ *
++ *   POST {BASE}/api/v1/ai/chat     { message, conversationId? }
++ *   POST {BASE}/api/v1/ai/approve  { conversationId, messageId }
++ *   POST {BASE}/api/v1/ai/reject   { conversationId, messageId }
++ *
++ * Auth: the backend only accepts its own JWT (the `skyluxe_auth_token` cookie that
++ * `getAuthToken()` already reads). Clerk session tokens are NOT accepted by Express,
++ * so they are never sent here. If there is no backend JWT we fail locally with a
++ * clear message instead of firing a request that can only return 401.
++ *
++ * This deliberately does not use `api.ts`: that client retries failed requests
++ * against the relative /api/v1 Next routes, which must never happen for AI calls.
++ */
++import { getAuthToken } from "@/lib/api";
++
++// NEXT_PUBLIC_* values are inlined at build time and must be read as literals.
++// This is a public URL, never a secret.
++export const AI_API_BASE_URL = (
++  process.env.NEXT_PUBLIC_API_BASE_URL || "http://localhost:5000"
++).replace(/\/+$/, "");
++
++const AI_PREFIX = "/api/v1/ai";
++const REQUEST_TIMEOUT_MS = 90_000; // the agent may run several tool steps
++
++/** Fields the backend may put in a proposal payload (charter and concierge proposals). */
++export type ProposalPayload = {
++  // propose_charter_request
++  jetId?: string;
++  passengers?: number;
++  departure?: { city?: string; airport?: string; date?: string; time?: string };
++  arrival?: { city?: string; airport?: string };
++  specialRequests?: string;
++  // propose_concierge_request
++  type?: string;
++  details?: string;
++};
++
++export type ApprovalProposal = {
++  messageId: string;
++  action: string;
++  summary: string;
++  payload: ProposalPayload;
++  status: string;
++};
++
++/** Raw JSON the backend returns; every field is optional until checked. */
++type ApiBody = {
++  success?: boolean;
++  code?: string;
++  error?: string;
++  message?: string;
++  conversationId?: string;
++  agent?: string;
++  reply?: string;
++  approvals?: ApprovalProposal[];
++  status?: string;
++  requestId?: string;
++};
++
++export type ChatResult = {
++  conversationId: string;
++  agent: string;
++  reply: string;
++  approvals: ApprovalProposal[];
++};
++
++export type DecisionResult = {
++  status: "approved" | "rejected";
++  requestId?: string;
++  message?: string;
++};
++
++export type AiErrorKind =
++  | "no_session"
++  | "unauthorized"
++  | "rate_limited"
++  | "not_found"
++  | "not_configured"
++  | "model_unsupported"
++  | "unavailable"
++  | "network"
++  | "timeout"
++  | "rejected" // the backend understood the request and refused it (validation / business rule)
++  | "unknown";
++
++export class AiApiError extends Error {
++  kind: AiErrorKind;
++  status?: number;
++  /** True when the outcome is unknown or the request never completed, so trying again is reasonable. */
++  retryable: boolean;
++
++  constructor(kind: AiErrorKind, message: string, opts: { status?: number; retryable?: boolean } = {}) {
++    super(message);
++    this.name = "AiApiError";
++    this.kind = kind;
++    this.status = opts.status;
++    this.retryable = opts.retryable ?? false;
++  }
++}
++
++/** Normalise anything thrown into an AiApiError (never leaks stack traces to the UI). */
++export function toAiError(err: unknown): AiApiError {
++  if (err instanceof AiApiError) return err;
++  return new AiApiError("unknown", "Something went wrong. Please try again.");
++}
++
++function fromResponse(status: number, body: ApiBody | null): AiApiError {
++  const code: string | undefined = body?.code;
++  const serverMessage: string | undefined =
++    typeof body?.error === "string" ? body.error : typeof body?.message === "string" ? body.message : undefined;
++
++  if (code === "AI_NOT_CONFIGURED")
++    return new AiApiError("not_configured", "The AI concierge isn't configured on the server yet. Please contact support.", { status });
++  if (code === "AI_MODEL_UNSUPPORTED")
++    return new AiApiError("model_unsupported", "The concierge's AI model doesn't support the tools it needs. Please contact support.", { status });
++  if (code === "AI_PROVIDER_RATE_LIMITED" || status === 429)
++    return new AiApiError("rate_limited", "The concierge is receiving a lot of requests. Please wait a moment and try again.", { status, retryable: true });
++  if (status === 401)
++    return new AiApiError("unauthorized", "Your session has expired or is no longer valid. Please sign in again.", { status });
++  if (status === 404)
++    return new AiApiError("not_found", serverMessage || "That item is no longer available.", { status });
++  if (status === 400 || status === 422)
++    return new AiApiError("rejected", serverMessage || "That request could not be completed.", { status });
++  if (status === 502 || status === 503)
++    return new AiApiError("unavailable", "The concierge is temporarily unavailable. Please try again in a moment.", { status, retryable: true });
++  return new AiApiError("unknown", "Something went wrong on our side. Please try again.", { status, retryable: status >= 500 });
++}
++
++/** True when a backend JWT is available for AI calls. */
++export function hasBackendSession(): boolean {
++  return Boolean(getAuthToken());
++}
++
++type CallOptions = { token?: string | null; signal?: AbortSignal };
++
++async function post<T>(path: string, body: unknown, opts: CallOptions = {}): Promise<T> {
++  const token = opts.token === undefined ? getAuthToken() : opts.token;
++  if (!token) {
++    throw new AiApiError(
++      "no_session",
++      "Your current sign-in isn't connected to the concierge service yet. Please sign in with your SkyLuxe account to chat with the AI."
++    );
++  }
++
++  const controller = new AbortController();
++  const timer = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
++  opts.signal?.addEventListener("abort", () => controller.abort(), { once: true });
++
++  let res: Response;
++  try {
++    res = await fetch(`${AI_API_BASE_URL}${AI_PREFIX}${path}`, {
++      method: "POST",
++      headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
++      body: JSON.stringify(body),
++      signal: controller.signal,
++    });
++  } catch (e: unknown) {
++    if ((e as { name?: string } | null)?.name === "AbortError") {
++      throw new AiApiError("timeout", "The concierge took too long to respond. Please try again.", { retryable: true });
++    }
++    throw new AiApiError(
++      "network",
++      "Can't reach the SkyLuxe server. Please check your connection and try again.",
++      { retryable: true }
++    );
++  } finally {
++    clearTimeout(timer);
++  }
++
++  const data = (await res.json().catch(() => null)) as ApiBody | null;
++  if (!res.ok || !data || data.success === false) throw fromResponse(res.status, data);
++  return data as T;
++}
++
++export async function sendChatMessage(
++  args: { message: string; conversationId?: string | null },
++  opts?: CallOptions
++): Promise<ChatResult> {
++  // First message omits conversationId; the backend keeps the history itself.
++  const body: { message: string; conversationId?: string } = { message: args.message };
++  if (args.conversationId) body.conversationId = args.conversationId;
++
++  const data = await post<ApiBody>("/chat", body, opts);
++  return {
++    conversationId: String(data.conversationId),
++    agent: String(data.agent ?? "concierge"),
++    reply: String(data.reply ?? ""),
++    approvals: Array.isArray(data.approvals) ? data.approvals : [],
++  };
++}
++
++async function decide(
++  decision: "approve" | "reject",
++  args: { conversationId: string; messageId: string },
++  opts?: CallOptions
++): Promise<DecisionResult> {
++  const data = await post<ApiBody>(`/${decision}`, args, opts);
++  return {
++    status: data.status === "rejected" ? "rejected" : "approved",
++    requestId: data.requestId,
++    message: data.message,
++  };
++}
++
++export const approveProposal = (args: { conversationId: string; messageId: string }, opts?: CallOptions) =>
++  decide("approve", args, opts);
++
++export const rejectProposal = (args: { conversationId: string; messageId: string }, opts?: CallOptions) =>
++  decide("reject", args, opts);
+diff --git a/routes/ai.js b/routes/ai.js
+index 5fda91c..76870a6 100644
+--- a/routes/ai.js
++++ b/routes/ai.js
+@@ -26,6 +26,29 @@ const chatLimiter = rateLimit({
+   message: { success: false, error: 'You are sending messages too quickly. Please wait a moment.' }
+ });
+ 
++/**
++ * Map an LLM/provider failure to a safe HTTP response + stable `code` the UI can act on.
++ * Raw provider messages are never returned to the client.
++ */
++const classifyAiError = (error) => {
++  const status = error.status; // OpenAI SDK APIError carries the provider's HTTP status
++  const text = String(error.message || '');
++
++  if (error.code === 'AI_NOT_CONFIGURED') {
++    return { http: 503, code: 'AI_NOT_CONFIGURED', error: 'AI service is not configured' };
++  }
++  if (status === 401 || status === 403) {
++    return { http: 503, code: 'AI_NOT_CONFIGURED', error: 'AI service is not configured correctly' };
++  }
++  if (status === 429) {
++    return { http: 429, code: 'AI_PROVIDER_RATE_LIMITED', error: 'The AI provider is busy right now. Please try again shortly.' };
++  }
++  if ((status === 400 || status === 404) && /tool|function/i.test(text)) {
++    return { http: 502, code: 'AI_MODEL_UNSUPPORTED', error: 'The configured AI model does not support the tools the concierge needs.' };
++  }
++  return { http: 502, code: 'AI_UNAVAILABLE', error: 'Skyluxe AI is temporarily unavailable' };
++};
++
+ const ctxFrom = (req) => ({ userId: String(req.user._id), role: req.user.role || 'user' });
+ const isId = (v) => typeof v === 'string' && mongoose.isValidObjectId(v);
+ 
+@@ -96,11 +119,9 @@ router.post('/chat', requireAuth, chatLimiter, async (req, res) => {
+       approvals
+     });
+   } catch (error) {
+-    if (error.code === 'AI_NOT_CONFIGURED') {
+-      return res.status(503).json({ success: false, error: 'AI service is not configured' });
+-    }
+-    console.error('AI chat error:', error);
+-    return res.status(502).json({ success: false, error: 'Skyluxe AI is temporarily unavailable' });
++    const mapped = classifyAiError(error);
++    if (mapped.code !== 'AI_NOT_CONFIGURED') console.error('AI chat error:', error);
++    return res.status(mapped.http).json({ success: false, code: mapped.code, error: mapped.error });
+   }
+ });
+ 
+diff --git a/tests/agents/aiRoute.test.js b/tests/agents/aiRoute.test.js
+index cc91e7c..ddec2c2 100644
+--- a/tests/agents/aiRoute.test.js
++++ b/tests/agents/aiRoute.test.js
+@@ -96,6 +96,30 @@ describe('POST /chat', () => {
+   });
+ });
+ 
++describe('provider error mapping (stable codes for the UI)', () => {
++  const fail = async (err) => {
++    jest.spyOn(console, 'error').mockImplementation(() => {});
++    orchestrator.handle.mockRejectedValueOnce(Object.assign(new Error(err.message || 'x'), err));
++    const res = await request(app).post('/api/v1/ai/chat').send({ message: 'hi' });
++    console.error.mockRestore();
++    return res;
++  };
++
++  test.each([
++    [{ code: 'AI_NOT_CONFIGURED' }, 503, 'AI_NOT_CONFIGURED'],
++    [{ status: 401 }, 503, 'AI_NOT_CONFIGURED'],
++    [{ status: 429 }, 429, 'AI_PROVIDER_RATE_LIMITED'],
++    [{ status: 404, message: 'No endpoints found that support tool use' }, 502, 'AI_MODEL_UNSUPPORTED'],
++    [{ status: 500, message: 'secret upstream detail' }, 502, 'AI_UNAVAILABLE'],
++    [{ message: 'ECONNRESET' }, 502, 'AI_UNAVAILABLE']
++  ])('%j -> %i %s', async (err, http, code) => {
++    const res = await fail(err);
++    expect(res.status).toBe(http);
++    expect(res.body.code).toBe(code);
++    expect(JSON.stringify(res.body)).not.toMatch(/secret upstream|ECONNRESET|tool use/);
++  });
++});
++
+ describe('approve / reject', () => {
+   test('400 for invalid ids', async () => {
+     await request(app).post('/api/v1/ai/approve').send({ conversationId: 'x', messageId: 'y' }).expect(400);
