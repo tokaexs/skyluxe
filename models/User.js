@@ -95,6 +95,11 @@ const userSchema = new mongoose.Schema({
     unique: true,
     sparse: true
   },
+  clerkUserId: {
+  type: String,
+  unique: true,
+  sparse: true
+},
   appleId: {
     type: String,
     unique: true,
@@ -111,6 +116,10 @@ const userSchema = new mongoose.Schema({
     type: String,
     enum: ['user', 'admin'],
     default: 'user'
+  },
+  privacy: {
+    analyticsConsent: { type: Boolean, default: false },
+    analyticsConsentAt: { type: Date, default: null }
   },
   lastLogin: {
     type: Date
@@ -139,4 +148,4 @@ userSchema.methods.comparePassword = async function(candidatePassword) {
   return bcrypt.compare(candidatePassword, this.password);
 };
 
-module.exports = mongoose.model('User', userSchema); 
+module.exports = mongoose.model('User', userSchema);

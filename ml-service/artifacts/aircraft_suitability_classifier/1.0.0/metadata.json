@@ -1,0 +1,635 @@
+{
+  "artifact_path": "/Users/exs/Desktop/UDAAN BHARO/ml-service/artifacts/aircraft_suitability_classifier/1.0.0/model.joblib",
+  "candidate_comparison": {
+    "hist_gradient_boosting": {
+      "best_params": {
+        "classifier__l2_regularization": 0.0,
+        "classifier__max_iter": 120,
+        "classifier__max_leaf_nodes": 15
+      },
+      "cross_validation_macro_f1_mean": 0.9844431962616907,
+      "cross_validation_macro_f1_std": 0.00577977234783728,
+      "validation_metrics": {
+        "accuracy": 0.99,
+        "class_metrics": {
+          "conditionally_suitable": {
+            "f1": 0.9850746268656716,
+            "precision": 0.9801980198019802,
+            "recall": 0.99,
+            "support": 500
+          },
+          "suitable": {
+            "f1": 0.9849246231155779,
+            "precision": 0.98989898989899,
+            "recall": 0.98,
+            "support": 500
+          },
+          "unsuitable": {
+            "f1": 1.0,
+            "precision": 1.0,
+            "recall": 1.0,
+            "support": 500
+          }
+        },
+        "classification_report": {
+          "accuracy": 0.99,
+          "conditionally_suitable": {
+            "f1-score": 0.9850746268656716,
+            "precision": 0.9801980198019802,
+            "recall": 0.99,
+            "support": 500.0
+          },
+          "macro avg": {
+            "f1-score": 0.9899997499937498,
+            "precision": 0.9900323365669901,
+            "recall": 0.9899999999999999,
+            "support": 1500.0
+          },
+          "suitable": {
+            "f1-score": 0.9849246231155779,
+            "precision": 0.98989898989899,
+            "recall": 0.98,
+            "support": 500.0
+          },
+          "unsuitable": {
+            "f1-score": 1.0,
+            "precision": 1.0,
+            "recall": 1.0,
+            "support": 500.0
+          },
+          "weighted avg": {
+            "f1-score": 0.98999974999375,
+            "precision": 0.9900323365669901,
+            "recall": 0.99,
+            "support": 1500.0
+          }
+        },
+        "confusion_matrix": [
+          [
+            490,
+            10,
+            0
+          ],
+          [
+            5,
+            495,
+            0
+          ],
+          [
+            0,
+            0,
+            500
+          ]
+        ],
+        "confusion_matrix_labels": [
+          "suitable",
+          "conditionally_suitable",
+          "unsuitable"
+        ],
+        "f1_macro": 0.9899997499937498,
+        "f1_weighted": 0.98999974999375,
+        "log_loss": 0.0236909156058672,
+        "multiclass_brier_score": 0.014472910400204113,
+        "precision_macro": 0.9900323365669901,
+        "recall_macro": 0.9899999999999999,
+        "roc_auc_ovr_macro": 0.9997773333333333,
+        "sample_count": 1500
+      }
+    },
+    "logistic_regression": {
+      "best_params": {
+        "classifier__C": 2.0
+      },
+      "cross_validation_macro_f1_mean": 0.8347888352067604,
+      "cross_validation_macro_f1_std": 0.0027526727639893512,
+      "validation_metrics": {
+        "accuracy": 0.8273333333333334,
+        "class_metrics": {
+          "conditionally_suitable": {
+            "f1": 0.735655737704918,
+            "precision": 0.7542016806722689,
+            "recall": 0.718,
+            "support": 500
+          },
+          "suitable": {
+            "f1": 0.8536585365853658,
+            "precision": 0.803886925795053,
+            "recall": 0.91,
+            "support": 500
+          },
+          "unsuitable": {
+            "f1": 0.8914405010438413,
+            "precision": 0.9323144104803494,
+            "recall": 0.854,
+            "support": 500
+          }
+        },
+        "classification_report": {
+          "accuracy": 0.8273333333333334,
+          "conditionally_suitable": {
+            "f1-score": 0.735655737704918,
+            "precision": 0.7542016806722689,
+            "recall": 0.718,
+            "support": 500.0
+          },
+          "macro avg": {
+            "f1-score": 0.8269182584447083,
+            "precision": 0.8301343389825572,
+            "recall": 0.8273333333333334,
+            "support": 1500.0
+          },
+          "suitable": {
+            "f1-score": 0.8536585365853658,
+            "precision": 0.803886925795053,
+            "recall": 0.91,
+            "support": 500.0
+          },
+          "unsuitable": {
+            "f1-score": 0.8914405010438413,
+            "precision": 0.9323144104803494,
+            "recall": 0.854,
+            "support": 500.0
+          },
+          "weighted avg": {
+            "f1-score": 0.8269182584447083,
+            "precision": 0.830134338982557,
+            "recall": 0.8273333333333334,
+            "support": 1500.0
+          }
+        },
+        "confusion_matrix": [
+          [
+            455,
+            44,
+            1
+          ],
+          [
+            111,
+            359,
+            30
+          ],
+          [
+            0,
+            73,
+            427
+          ]
+        ],
+        "confusion_matrix_labels": [
+          "suitable",
+          "conditionally_suitable",
+          "unsuitable"
+        ],
+        "f1_macro": 0.8269182584447083,
+        "f1_weighted": 0.8269182584447083,
+        "log_loss": 0.36911514519065625,
+        "multiclass_brier_score": 0.2335047267650653,
+        "precision_macro": 0.8301343389825572,
+        "recall_macro": 0.8273333333333334,
+        "roc_auc_ovr_macro": 0.9525786666666667,
+        "sample_count": 1500
+      }
+    },
+    "random_forest": {
+      "best_params": {
+        "classifier__max_depth": 14,
+        "classifier__min_samples_leaf": 1
+      },
+      "cross_validation_macro_f1_mean": 0.9887177889624081,
+      "cross_validation_macro_f1_std": 0.004696466269023982,
+      "validation_metrics": {
+        "accuracy": 0.99,
+        "class_metrics": {
+          "conditionally_suitable": {
+            "f1": 0.9850746268656716,
+            "precision": 0.9801980198019802,
+            "recall": 0.99,
+            "support": 500
+          },
+          "suitable": {
+            "f1": 0.9849246231155779,
+            "precision": 0.98989898989899,
+            "recall": 0.98,
+            "support": 500
+          },
+          "unsuitable": {
+            "f1": 1.0,
+            "precision": 1.0,
+            "recall": 1.0,
+            "support": 500
+          }
+        },
+        "classification_report": {
+          "accuracy": 0.99,
+          "conditionally_suitable": {
+            "f1-score": 0.9850746268656716,
+            "precision": 0.9801980198019802,
+            "recall": 0.99,
+            "support": 500.0
+          },
+          "macro avg": {
+            "f1-score": 0.9899997499937498,
+            "precision": 0.9900323365669901,
+            "recall": 0.9899999999999999,
+            "support": 1500.0
+          },
+          "suitable": {
+            "f1-score": 0.9849246231155779,
+            "precision": 0.98989898989899,
+            "recall": 0.98,
+            "support": 500.0
+          },
+          "unsuitable": {
+            "f1-score": 1.0,
+            "precision": 1.0,
+            "recall": 1.0,
+            "support": 500.0
+          },
+          "weighted avg": {
+            "f1-score": 0.98999974999375,
+            "precision": 0.9900323365669901,
+            "recall": 0.99,
+            "support": 1500.0
+          }
+        },
+        "confusion_matrix": [
+          [
+            490,
+            10,
+            0
+          ],
+          [
+            5,
+            495,
+            0
+          ],
+          [
+            0,
+            0,
+            500
+          ]
+        ],
+        "confusion_matrix_labels": [
+          "suitable",
+          "conditionally_suitable",
+          "unsuitable"
+        ],
+        "f1_macro": 0.9899997499937498,
+        "f1_weighted": 0.98999974999375,
+        "log_loss": 0.08980719057775821,
+        "multiclass_brier_score": 0.03119459872112848,
+        "precision_macro": 0.9900323365669901,
+        "recall_macro": 0.9899999999999999,
+        "roc_auc_ovr_macro": 0.9998313333333333,
+        "sample_count": 1500
+      }
+    }
+  },
+  "dataset_name": "aircraft_suitability_synthetic_v1",
+  "dataset_type": "synthetic",
+  "dataset_version": "703d7603b7f157306251e333783e33b2e48def17aff9c7596167f1fff8c74ef7",
+  "feature_importance": [
+    {
+      "feature": "budget_to_rate_ratio",
+      "importance_mean": 0.25576387862418165,
+      "importance_std": 0.005330761492407323
+    },
+    {
+      "feature": "range_margin_ratio",
+      "importance_mean": 0.19814587043332965,
+      "importance_std": 0.005572403281246831
+    },
+    {
+      "feature": "capacity_margin",
+      "importance_mean": 0.1386883239609364,
+      "importance_std": 0.005278149541039624
+    },
+    {
+      "feature": "range_meets_requirement",
+      "importance_mean": 0.11087401844739064,
+      "importance_std": 0.003959571895278875
+    },
+    {
+      "feature": "capacity_meets_requirement",
+      "importance_mean": 0.08955372359804717,
+      "importance_std": 0.004385168594349222
+    },
+    {
+      "feature": "requested_category",
+      "importance_mean": 0.0800400746688337,
+      "importance_std": 0.004816708545788908
+    },
+    {
+      "feature": "budget_exceeded",
+      "importance_mean": 0.032439016617160685,
+      "importance_std": 0.00403535060161637
+    },
+    {
+      "feature": "aircraft_category",
+      "importance_mean": 0.010668792090758727,
+      "importance_std": 0.0013982309242772935
+    },
+    {
+      "feature": "max_hourly_budget_usd",
+      "importance_mean": 0.002667497994840717,
+      "importance_std": 0.0008434861812094118
+    },
+    {
+      "feature": "required_range_km",
+      "importance_mean": 0.0025339780837263072,
+      "importance_std": 0.0009799967874843467
+    },
+    {
+      "feature": "hourly_rate_usd",
+      "importance_mean": 0.0018670323092863984,
+      "importance_std": 0.001066926576076649
+    },
+    {
+      "feature": "passengers",
+      "importance_mean": 0.0016004875305726252,
+      "importance_std": 0.0011625937532159765
+    },
+    {
+      "feature": "range_km",
+      "importance_mean": 0.0006669036259896233,
+      "importance_std": 0.0011157100700745048
+    },
+    {
+      "feature": "mission_type",
+      "importance_mean": 0.000666825485265643,
+      "importance_std": 0.0012651598577275041
+    },
+    {
+      "feature": "speed_kmh",
+      "importance_mean": 0.0002667373414750651,
+      "importance_std": 0.0009979513559688284
+    },
+    {
+      "feature": "capacity",
+      "importance_mean": -0.00013334306676604513,
+      "importance_std": 0.0004989525823871118
+    }
+  ],
+  "feature_schema": {
+    "categorical": [
+      "aircraft_category",
+      "requested_category",
+      "mission_type"
+    ],
+    "features": [
+      "passengers",
+      "required_range_km",
+      "max_hourly_budget_usd",
+      "capacity",
+      "range_km",
+      "speed_kmh",
+      "hourly_rate_usd",
+      "capacity_margin",
+      "range_margin_ratio",
+      "budget_to_rate_ratio",
+      "capacity_meets_requirement",
+      "range_meets_requirement",
+      "budget_exceeded",
+      "aircraft_category",
+      "requested_category",
+      "mission_type"
+    ],
+    "numeric": [
+      "passengers",
+      "required_range_km",
+      "max_hourly_budget_usd",
+      "capacity",
+      "range_km",
+      "speed_kmh",
+      "hourly_rate_usd",
+      "capacity_margin",
+      "range_margin_ratio",
+      "budget_to_rate_ratio",
+      "capacity_meets_requirement",
+      "range_meets_requirement",
+      "budget_exceeded"
+    ]
+  },
+  "label_classes": [
+    "suitable",
+    "conditionally_suitable",
+    "unsuitable"
+  ],
+  "limitations": [
+    "Trained using synthetic examples and labels generated from explicit rules.",
+    "Held-out performance measures approximation of synthetic labels, not real charter outcomes.",
+    "Balanced synthetic class prevalence makes class probabilities unsuitable as real-world calibrated confidence.",
+    "Does not establish aircraft availability, operator acceptance, flight safety, or final charter price.",
+    "Speed values are informative features only and synthetic labels do not use speed as an operational safety criterion."
+  ],
+  "missing_values": {
+    "aircraft_category": 0,
+    "budget_exceeded": 1655,
+    "budget_to_rate_ratio": 1655,
+    "capacity": 0,
+    "capacity_margin": 0,
+    "capacity_meets_requirement": 0,
+    "hourly_rate_usd": 0,
+    "max_hourly_budget_usd": 1655,
+    "mission_type": 1512,
+    "passengers": 0,
+    "range_km": 0,
+    "range_margin_ratio": 0,
+    "range_meets_requirement": 0,
+    "requested_category": 8155,
+    "required_range_km": 0,
+    "speed_kmh": 785
+  },
+  "model_name": "aircraft_suitability_classifier",
+  "model_status": "trained_synthetic_prototype",
+  "model_type": "RandomForestClassifier",
+  "model_version": "1.0.0",
+  "numpy_version": "2.0.2",
+  "pandas_version": "2.3.3",
+  "python_version": "3.9.6",
+  "random_seed": 42017,
+  "sample_count": 10000,
+  "scikit_learn_version": "1.6.1",
+  "selected_candidate": "random_forest",
+  "selection_reason": "Highest validation macro-F1; ties prefer unsuitable-class recall, then accuracy. Test set was not used for selection.",
+  "splits": {
+    "final_fit": 8500,
+    "test": 1500,
+    "train": 7000,
+    "validation": 1500
+  },
+  "synthetic_only": true,
+  "test_metrics": {
+    "accuracy": 0.9946666666666667,
+    "class_metrics": {
+      "conditionally_suitable": {
+        "f1": 0.9920477137176938,
+        "precision": 0.9861660079051383,
+        "recall": 0.998,
+        "support": 500
+      },
+      "suitable": {
+        "f1": 0.9919517102615694,
+        "precision": 0.9979757085020243,
+        "recall": 0.986,
+        "support": 500
+      },
+      "unsuitable": {
+        "f1": 1.0,
+        "precision": 1.0,
+        "recall": 1.0,
+        "support": 500
+      }
+    },
+    "classification_report": {
+      "accuracy": 0.9946666666666667,
+      "conditionally_suitable": {
+        "f1-score": 0.9920477137176938,
+        "precision": 0.9861660079051383,
+        "recall": 0.998,
+        "support": 500.0
+      },
+      "macro avg": {
+        "f1-score": 0.9946664746597543,
+        "precision": 0.9947139054690542,
+        "recall": 0.9946666666666667,
+        "support": 1500.0
+      },
+      "suitable": {
+        "f1-score": 0.9919517102615694,
+        "precision": 0.9979757085020243,
+        "recall": 0.986,
+        "support": 500.0
+      },
+      "unsuitable": {
+        "f1-score": 1.0,
+        "precision": 1.0,
+        "recall": 1.0,
+        "support": 500.0
+      },
+      "weighted avg": {
+        "f1-score": 0.9946664746597544,
+        "precision": 0.9947139054690542,
+        "recall": 0.9946666666666667,
+        "support": 1500.0
+      }
+    },
+    "confusion_matrix": [
+      [
+        493,
+        7,
+        0
+      ],
+      [
+        1,
+        499,
+        0
+      ],
+      [
+        0,
+        0,
+        500
+      ]
+    ],
+    "confusion_matrix_labels": [
+      "suitable",
+      "conditionally_suitable",
+      "unsuitable"
+    ],
+    "f1_macro": 0.9946664746597543,
+    "f1_weighted": 0.9946664746597544,
+    "log_loss": 0.07888999118698929,
+    "multiclass_brier_score": 0.02461490073758296,
+    "precision_macro": 0.9947139054690542,
+    "recall_macro": 0.9946666666666667,
+    "roc_auc_ovr_macro": 0.9999573333333333,
+    "sample_count": 1500
+  },
+  "trainer": "app.aether.training.train_model",
+  "training_timestamp": "2026-11-20T06:03:59.894585+00:00",
+  "validation_metrics": {
+    "accuracy": 0.99,
+    "class_metrics": {
+      "conditionally_suitable": {
+        "f1": 0.9850746268656716,
+        "precision": 0.9801980198019802,
+        "recall": 0.99,
+        "support": 500
+      },
+      "suitable": {
+        "f1": 0.9849246231155779,
+        "precision": 0.98989898989899,
+        "recall": 0.98,
+        "support": 500
+      },
+      "unsuitable": {
+        "f1": 1.0,
+        "precision": 1.0,
+        "recall": 1.0,
+        "support": 500
+      }
+    },
+    "classification_report": {
+      "accuracy": 0.99,
+      "conditionally_suitable": {
+        "f1-score": 0.9850746268656716,
+        "precision": 0.9801980198019802,
+        "recall": 0.99,
+        "support": 500.0
+      },
+      "macro avg": {
+        "f1-score": 0.9899997499937498,
+        "precision": 0.9900323365669901,
+        "recall": 0.9899999999999999,
+        "support": 1500.0
+      },
+      "suitable": {
+        "f1-score": 0.9849246231155779,
+        "precision": 0.98989898989899,
+        "recall": 0.98,
+        "support": 500.0
+      },
+      "unsuitable": {
+        "f1-score": 1.0,
+        "precision": 1.0,
+        "recall": 1.0,
+        "support": 500.0
+      },
+      "weighted avg": {
+        "f1-score": 0.98999974999375,
+        "precision": 0.9900323365669901,
+        "recall": 0.99,
+        "support": 1500.0
+      }
+    },
+    "confusion_matrix": [
+      [
+        490,
+        10,
+        0
+      ],
+      [
+        5,
+        495,
+        0
+      ],
+      [
+        0,
+        0,
+        500
+      ]
+    ],
+    "confusion_matrix_labels": [
+      "suitable",
+      "conditionally_suitable",
+      "unsuitable"
+    ],
+    "f1_macro": 0.9899997499937498,
+    "f1_weighted": 0.98999974999375,
+    "log_loss": 0.08980719057775821,
+    "multiclass_brier_score": 0.03119459872112848,
+    "precision_macro": 0.9900323365669901,
+    "recall_macro": 0.9899999999999999,
+    "roc_auc_ovr_macro": 0.9998313333333333,
+    "sample_count": 1500
+  }
+}

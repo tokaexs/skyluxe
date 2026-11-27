@@ -18,12 +18,63 @@ const jetDatabase: Record<string, any> = {
   "boeing-bbj": { name: "Boeing Business Jet", class: "VIP Airliner", pax: 25, range: "6,000 nm", speed: "Mach 0.82", hourlyRate: 20000, img: "https://images.unsplash.com/photo-1512453979798-5ea266f8880c?q=80&w=2500" },
 };
 
+type FleetJet = {
+  _id?: string;
+  model: string;
+  classType?: string;
+  capacity: number;
+  range: string;
+  speed: string;
+  hourlyRate: number;
+  description?: string;
+  imageUrl?: string;
+  amenities?: string[];
+};
+
 export default function JetConfiguration() {
   const params = useParams();
   const router = useRouter();
   const { formatAmount } = useSkyLuxeStore();
   const id = typeof params.id === 'string' ? params.id : 'gulfstream-g700';
-  const jet = jetDatabase[id] || jetDatabase["gulfstream-g700"];
+  const fallbackJet = jetDatabase[id] || jetDatabase["gulfstream-g700"];
+  const [jet, setJet] = useState<any>(fallbackJet);
+  const [fleetLoading, setFleetLoading] = useState(true);
+
+  useEffect(() => {
+    let active = true;
+    const loadFleetJet = async () => {
+      try {
+        const response = await fetch("/api/v1/jets", { cache: "no-store" });
+        if (!response.ok) throw new Error("Fleet request failed");
+        const fleet: FleetJet[] = await response.json();
+        const normalizedId = id.toLowerCase();
+        const found = fleet.find((item) =>
+          String(item._id) === id ||
+          String(item.model).toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") === normalizedId
+        );
+        if (active && found) {
+          setJet({
+            _id: found._id,
+            name: found.model,
+            class: found.classType || "Private Aircraft",
+            pax: Number(found.capacity) || 1,
+            range: found.range,
+            speed: found.speed,
+            hourlyRate: Number(found.hourlyRate) || 0,
+            img: found.imageUrl || fallbackJet.img,
+            description: found.description || "",
+            amenities: found.amenities || [],
+          });
+        }
+      } catch (error) {
+        console.error("Could not load live fleet details:", error);
+      } finally {
+        if (active) setFleetLoading(false);
+      }
+    };
+    loadFleetJet();
+    return () => { active = false; };
+  }, [id]);
 
   const [legs, setLegs] = useState(() => {
     const d = new Date();
@@ -77,7 +128,8 @@ export default function JetConfiguration() {
 
   const handleBookRequest = () => {
     const legsStr = encodeURIComponent(JSON.stringify(legs));
-    router.push(`/checkout?type=private&id=${id}&legs=${legsStr}&catering=${encodeURIComponent(catering)}&chauffeur=${encodeURIComponent(chauffeur)}&security=${encodeURIComponent(security)}&passengers=${passengers}&price=${price}`);
+    const bookingAircraftId = jet._id || id;
+    router.push(`/checkout?type=private&id=${encodeURIComponent(bookingAircraftId)}&legs=${legsStr}&catering=${encodeURIComponent(catering)}&chauffeur=${encodeURIComponent(chauffeur)}&security=${encodeURIComponent(security)}&passengers=${passengers}&price=${price}`);
   };
 
   return (
@@ -98,7 +150,7 @@ export default function JetConfiguration() {
             transition={{ duration: 0.8 }}
           >
             <span className="px-3 py-1 rounded-full bg-gold/20 border border-gold/30 text-[10px] text-gold uppercase tracking-widest mb-4 inline-block font-mono">
-              {jet.class}
+              {fleetLoading ? "Loading fleet details" : jet.class}
             </span>
             <h1 className="text-3xl sm:text-5xl md:text-7xl font-serif font-bold text-white mb-4 sm:mb-6 drop-shadow-2xl">
               {jet.name}

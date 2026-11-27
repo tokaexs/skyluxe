@@ -4,6 +4,7 @@ const User = require('../models/User');
 const requireAuth = require('../middleware/requireAuth');
 const { generateMembershipCardPDF } = require('../lib/membershipCardGenerator');
 const path = require('path');
+const PLANS = require('../lib/membershipPlans');
 
 // Download Membership Card PDF
 router.get('/card/download', requireAuth, async (req, res) => {
@@ -24,59 +25,17 @@ router.get('/card/download', requireAuth, async (req, res) => {
   }
 });
 
-const PLANS = [
-  {
-    id: 'silver',
-    name: 'Silver',
-    price: 999,
-    benefits: [
-      'Priority check-in',
-      'VIP Lounge access',
-      '10% off on commercial flights',
-      '500 SkyCoins points bonus'
-    ]
-  },
-  {
-    id: 'executive',
-    name: 'Executive',
-    price: 9999,
-    benefits: [
-      'All Silver benefits included',
-      'Complimentary business upgrades',
-      '15% off on commercial flights',
-      '2,500 SkyCoins points bonus',
-      'Private helicopter terminal transfers'
-    ]
-  },
-  {
-    id: 'black_elite',
-    name: 'Black Elite',
-    price: 25000,
-    benefits: [
-      'All Executive benefits included',
-      'First class seat upgrades',
-      '25% off on commercial flights',
-      '10,000 SkyCoins points bonus',
-      'Personal 24/7 AI travel concierge',
-      'Priority private charter dispatches'
-    ]
-  }
-];
-
 // Get membership plans
 router.get('/', (req, res) => {
   res.json(PLANS);
 });
 
 // Subscribe to a membership plan
-router.post('/subscribe', async (req, res) => {
+router.post('/subscribe', requireAuth, async (req, res) => {
   try {
-    const userId = req.query.user_id;
+    const userId = req.user._id;
     const { plan_id } = req.body;
 
-    if (!userId) {
-      return res.status(400).json({ message: 'User ID is required' });
-    }
     if (!plan_id) {
       return res.status(400).json({ message: 'Plan ID is required' });
     }
@@ -101,6 +60,7 @@ router.post('/subscribe', async (req, res) => {
     // Deduct balance
     user.wallet.balance = userBalance - cost;
 
+    const previousMembership = user.membership || 'none';
     // Set membership details
     user.membership = plan.id;
     user.membershipExpiry = new Date(Date.now() + 365 * 24 * 60 * 60 * 1000); // 1 year
@@ -146,7 +106,10 @@ router.post('/subscribe', async (req, res) => {
 
     req.user = user;
     const { trackEvent } = require('../lib/analytics');
-    await trackEvent(req, 'membership_purchase', { planId: plan_id, price: cost });
+    req.user = user;
+    await trackEvent(req, previousMembership === 'none' ? 'membership_purchased' : 'membership_upgraded', {
+      membershipTier: plan_id
+    });
 
     res.json({
       message: `Subscribed to ${plan.name} successfully`,
@@ -180,12 +143,16 @@ router.post('/purchase', requireAuth, async (req, res) => {
     const user = await User.findById(userId);
     if (!user) return res.status(404).json({ error: 'User not found' });
 
+    const previousMembership = user.membership || 'none';
     user.membership = plan.id;
     user.membershipExpiry = new Date(Date.now() + 365 * 24 * 60 * 60 * 1000);
     await user.save();
 
     const { trackEvent } = require('../lib/analytics');
-    await trackEvent(req, 'membership_purchase', { planId: tier, price: plan.price });
+    req.user = user;
+    await trackEvent(req, previousMembership === 'none' ? 'membership_purchased' : 'membership_upgraded', {
+      membershipTier: tier
+    });
 
     res.status(201).json({
       message: 'Membership purchased successfully',
@@ -226,7 +193,8 @@ router.post('/renew', requireAuth, async (req, res) => {
     await user.save();
     
     const { trackEvent } = require('../lib/analytics');
-    await trackEvent(req, 'membership_renew', { tier: user.membership });
+    req.user = user;
+    await trackEvent(req, 'membership_renewed', { membershipTier: user.membership });
     
     res.json({
       status: 'active',

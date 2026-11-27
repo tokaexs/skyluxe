@@ -1,0 +1,283 @@
+{
+  "current_version": "1.0.0",
+  "dataset_type": "synthetic",
+  "evaluation_history": [
+    {
+      "dataset_type": "synthetic",
+      "evaluated_at": "2026-11-20T06:03:59.894585+00:00",
+      "metrics": {
+        "accuracy": 0.9946666666666667,
+        "class_metrics": {
+          "conditionally_suitable": {
+            "f1": 0.9920477137176938,
+            "precision": 0.9861660079051383,
+            "recall": 0.998,
+            "support": 500
+          },
+          "suitable": {
+            "f1": 0.9919517102615694,
+            "precision": 0.9979757085020243,
+            "recall": 0.986,
+            "support": 500
+          },
+          "unsuitable": {
+            "f1": 1.0,
+            "precision": 1.0,
+            "recall": 1.0,
+            "support": 500
+          }
+        },
+        "classification_report": {
+          "accuracy": 0.9946666666666667,
+          "conditionally_suitable": {
+            "f1-score": 0.9920477137176938,
+            "precision": 0.9861660079051383,
+            "recall": 0.998,
+            "support": 500.0
+          },
+          "macro avg": {
+            "f1-score": 0.9946664746597543,
+            "precision": 0.9947139054690542,
+            "recall": 0.9946666666666667,
+            "support": 1500.0
+          },
+          "suitable": {
+            "f1-score": 0.9919517102615694,
+            "precision": 0.9979757085020243,
+            "recall": 0.986,
+            "support": 500.0
+          },
+          "unsuitable": {
+            "f1-score": 1.0,
+            "precision": 1.0,
+            "recall": 1.0,
+            "support": 500.0
+          },
+          "weighted avg": {
+            "f1-score": 0.9946664746597544,
+            "precision": 0.9947139054690542,
+            "recall": 0.9946666666666667,
+            "support": 1500.0
+          }
+        },
+        "confusion_matrix": [
+          [
+            493,
+            7,
+            0
+          ],
+          [
+            1,
+            499,
+            0
+          ],
+          [
+            0,
+            0,
+            500
+          ]
+        ],
+        "confusion_matrix_labels": [
+          "suitable",
+          "conditionally_suitable",
+          "unsuitable"
+        ],
+        "f1_macro": 0.9946664746597543,
+        "f1_weighted": 0.9946664746597544,
+        "log_loss": 0.07888999118698929,
+        "multiclass_brier_score": 0.02461490073758296,
+        "precision_macro": 0.9947139054690542,
+        "recall_macro": 0.9946666666666667,
+        "roc_auc_ovr_macro": 0.9999573333333333,
+        "sample_count": 1500
+      },
+      "version": "1.0.0"
+    }
+  ],
+  "model_name": "aircraft_suitability_classifier",
+  "status": "trained_synthetic_prototype",
+  "synthetic_only": true,
+  "versions": [
+    {
+      "artifact_path": "/Users/exs/Desktop/UDAAN BHARO/ml-service/artifacts/aircraft_suitability_classifier/1.0.0/model.joblib",
+      "dataset_type": "synthetic",
+      "dataset_version": "703d7603b7f157306251e333783e33b2e48def17aff9c7596167f1fff8c74ef7",
+      "sample_count": 10000,
+      "test_metrics": {
+        "accuracy": 0.9946666666666667,
+        "class_metrics": {
+          "conditionally_suitable": {
+            "f1": 0.9920477137176938,
+            "precision": 0.9861660079051383,
+            "recall": 0.998,
+            "support": 500
+          },
+          "suitable": {
+            "f1": 0.9919517102615694,
+            "precision": 0.9979757085020243,
+            "recall": 0.986,
+            "support": 500
+          },
+          "unsuitable": {
+            "f1": 1.0,
+            "precision": 1.0,
+            "recall": 1.0,
+            "support": 500
+          }
+        },
+        "classification_report": {
+          "accuracy": 0.9946666666666667,
+          "conditionally_suitable": {
+            "f1-score": 0.9920477137176938,
+            "precision": 0.9861660079051383,
+            "recall": 0.998,
+            "support": 500.0
+          },
+          "macro avg": {
+            "f1-score": 0.9946664746597543,
+            "precision": 0.9947139054690542,
+            "recall": 0.9946666666666667,
+            "support": 1500.0
+          },
+          "suitable": {
+            "f1-score": 0.9919517102615694,
+            "precision": 0.9979757085020243,
+            "recall": 0.986,
+            "support": 500.0
+          },
+          "unsuitable": {
+            "f1-score": 1.0,
+            "precision": 1.0,
+            "recall": 1.0,
+            "support": 500.0
+          },
+          "weighted avg": {
+            "f1-score": 0.9946664746597544,
+            "precision": 0.9947139054690542,
+            "recall": 0.9946666666666667,
+            "support": 1500.0
+          }
+        },
+        "confusion_matrix": [
+          [
+            493,
+            7,
+            0
+          ],
+          [
+            1,
+            499,
+            0
+          ],
+          [
+            0,
+            0,
+            500
+          ]
+        ],
+        "confusion_matrix_labels": [
+          "suitable",
+          "conditionally_suitable",
+          "unsuitable"
+        ],
+        "f1_macro": 0.9946664746597543,
+        "f1_weighted": 0.9946664746597544,
+        "log_loss": 0.07888999118698929,
+        "multiclass_brier_score": 0.02461490073758296,
+        "precision_macro": 0.9947139054690542,
+        "recall_macro": 0.9946666666666667,
+        "roc_auc_ovr_macro": 0.9999573333333333,
+        "sample_count": 1500
+      },
+      "trainer": "app.aether.training.train_model",
+      "training_timestamp": "2026-11-20T06:03:59.894585+00:00",
+      "validation_metrics": {
+        "accuracy": 0.99,
+        "class_metrics": {
+          "conditionally_suitable": {
+            "f1": 0.9850746268656716,
+            "precision": 0.9801980198019802,
+            "recall": 0.99,
+            "support": 500
+          },
+          "suitable": {
+            "f1": 0.9849246231155779,
+            "precision": 0.98989898989899,
+            "recall": 0.98,
+            "support": 500
+          },
+          "unsuitable": {
+            "f1": 1.0,
+            "precision": 1.0,
+            "recall": 1.0,
+            "support": 500
+          }
+        },
+        "classification_report": {
+          "accuracy": 0.99,
+          "conditionally_suitable": {
+            "f1-score": 0.9850746268656716,
+            "precision": 0.9801980198019802,
+            "recall": 0.99,
+            "support": 500.0
+          },
+          "macro avg": {
+            "f1-score": 0.9899997499937498,
+            "precision": 0.9900323365669901,
+            "recall": 0.9899999999999999,
+            "support": 1500.0
+          },
+          "suitable": {
+            "f1-score": 0.9849246231155779,
+            "precision": 0.98989898989899,
+            "recall": 0.98,
+            "support": 500.0
+          },
+          "unsuitable": {
+            "f1-score": 1.0,
+            "precision": 1.0,
+            "recall": 1.0,
+            "support": 500.0
+          },
+          "weighted avg": {
+            "f1-score": 0.98999974999375,
+            "precision": 0.9900323365669901,
+            "recall": 0.99,
+            "support": 1500.0
+          }
+        },
+        "confusion_matrix": [
+          [
+            490,
+            10,
+            0
+          ],
+          [
+            5,
+            495,
+            0
+          ],
+          [
+            0,
+            0,
+            500
+          ]
+        ],
+        "confusion_matrix_labels": [
+          "suitable",
+          "conditionally_suitable",
+          "unsuitable"
+        ],
+        "f1_macro": 0.9899997499937498,
+        "f1_weighted": 0.98999974999375,
+        "log_loss": 0.08980719057775821,
+        "multiclass_brier_score": 0.03119459872112848,
+        "precision_macro": 0.9900323365669901,
+        "recall_macro": 0.9899999999999999,
+        "roc_auc_ovr_macro": 0.9998313333333333,
+        "sample_count": 1500
+      },
+      "version": "1.0.0"
+    }
+  ]
+}

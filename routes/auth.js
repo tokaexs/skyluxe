@@ -3,6 +3,119 @@ const router = express.Router();
 const jwt = require('jsonwebtoken');
 const { body, validationResult } = require('express-validator');
 const User = require('../models/User');
+const { verifyToken, createClerkClient } = require('@clerk/backend');
+const getClerkClient = () => {
+  if (!process.env.CLERK_SECRET_KEY) {
+    throw new Error('CLERK_SECRET_KEY is not configured');
+  }
+
+  return createClerkClient({
+    secretKey: process.env.CLERK_SECRET_KEY
+  });
+};
+
+// Exchange verified Clerk session token for a SkyLuxe JWT
+// Exchange verified Clerk session token for a SkyLuxe JWT
+router.post('/clerk/exchange', async (req, res) => {
+  try {
+    const authHeader = req.headers.authorization || '';
+    const clerkToken = authHeader.startsWith('Bearer ')
+      ? authHeader.slice(7)
+      : null;
+
+    if (!clerkToken) {
+      return res.status(401).json({
+        message: 'Clerk session token required'
+      });
+    }
+
+    if (!process.env.CLERK_SECRET_KEY || !process.env.JWT_SECRET) {
+      return res.status(500).json({
+        message: 'Authentication service is not configured'
+      });
+    }
+
+    // Verify Clerk session token
+    const claims = await verifyToken(clerkToken, {
+      secretKey: process.env.CLERK_SECRET_KEY
+    });
+
+    const clerkUserId = claims.sub;
+
+    if (!clerkUserId) {
+      return res.status(401).json({
+        message: 'Invalid Clerk identity'
+      });
+    }
+
+    // Retrieve the user directly from Clerk
+    const clerkUser = await getClerkClient().users.getUser(clerkUserId);
+
+    const primaryEmail = clerkUser.emailAddresses.find(
+      email => email.id === clerkUser.primaryEmailAddressId
+    );
+
+    if (!primaryEmail || primaryEmail.verification?.status !== 'verified') {
+      return res.status(403).json({
+        message: 'A verified primary Clerk email is required'
+      });
+    }
+
+    const email = primaryEmail.emailAddress.toLowerCase().trim();
+
+    // Find existing account by Clerk ID
+    let user = await User.findOne({ clerkUserId });
+
+    if (!user) {
+      // Link an existing account only through the verified email
+      user = await User.findOne({ email });
+
+      if (user) {
+        if (user.clerkUserId && user.clerkUserId !== clerkUserId) {
+          return res.status(409).json({
+            message: 'Account is linked to another Clerk identity'
+          });
+        }
+
+        user.clerkUserId = clerkUserId;
+        user.provider = 'clerk';
+      } else {
+        return res.status(404).json({
+          message: 'No SkyLuxe account found. Please register first.'
+        });
+      }
+    }
+
+    user.lastLogin = new Date();
+    await user.save();
+
+    const token = jwt.sign(
+      { userId: user._id },
+      process.env.JWT_SECRET,
+      { expiresIn: '24h' }
+    );
+
+    return res.json({
+      token,
+      access_token: token,
+      user: {
+        id: user._id,
+        firstName: user.firstName,
+        lastName: user.lastName,
+        email: user.email,
+        membership: user.membership,
+        avatar: user.avatar,
+        provider: user.provider
+      }
+    });
+  } catch (error) {
+    console.error('Clerk exchange error:', error.message);
+
+    return res.status(401).json({
+      message: 'Clerk authentication failed'
+    });
+  }
+});
 
 // Register user
 router.post('/register',
@@ -39,7 +152,7 @@ router.post('/register',
       });
 
       await user.save();
-      
+
       req.user = user;
       const { trackEvent } = require('../lib/analytics');
       await trackEvent(req, 'register', { email });
@@ -192,9 +305,9 @@ router.post('/google', async (req, res) => {
     }
 
     console.log('Backend log: Received POST request for Google token verification');
-    
+
     let payload;
-    
+
     // 1. Try to verify token with Google API
     try {
       const response = await fetch(`https://oauth2.googleapis.com/tokeninfo?id_token=${id_token}`);
@@ -224,7 +337,7 @@ router.post('/google', async (req, res) => {
     if (!payload) {
       return res.status(400).json({ message: 'Invalid Google ID token structure' });
     }
-    
+
     // Validate client ID / audience
     if (payload.aud && payload.aud !== process.env.GOOGLE_CLIENT_ID && process.env.GOOGLE_CLIENT_ID !== 'your-google-client-id.apps.googleusercontent.com') {
       console.warn('Backend log: Google client ID audience mismatch. Expected:', process.env.GOOGLE_CLIENT_ID, 'Got:', payload.aud);
@@ -255,7 +368,7 @@ router.post('/google', async (req, res) => {
           await user.save();
         }
       }
-      
+
       if (!user) {
         console.log('Backend log: Creating new user from Google token:', email);
         user = new User({
@@ -279,7 +392,7 @@ router.post('/google', async (req, res) => {
     );
 
     console.log('Backend log: JWT successfully generated for POST sign-in');
-    
+
     res.json({
       token,
       access_token: token,
@@ -308,7 +421,7 @@ router.post('/apple', async (req, res) => {
     }
 
     console.log('Backend log: Received POST request for Apple token verification');
-    
+
     let payload;
     try {
       const parts = id_token.split('.');
@@ -345,7 +458,7 @@ router.post('/apple', async (req, res) => {
           await user.save();
         }
       }
-      
+
       if (!user) {
         console.log('Backend log: Creating new user from Apple token:', email);
         user = new User({
@@ -368,7 +481,7 @@ router.post('/apple', async (req, res) => {
     );
 
     console.log('Backend log: JWT successfully generated for POST Apple sign-in');
-    
+
     res.json({
       token,
       access_token: token,
@@ -451,4 +564,4 @@ router.post('/logout', async (req, res, next) => {
 });
 
 module.exports = router;
- 
+

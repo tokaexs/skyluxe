@@ -6,15 +6,13 @@ const Flight = require('../models/Flight');
 const Fleet = require('../models/Fleet');
 const Booking = require('../models/Booking');
 const PDFDocument = require('pdfkit');
+const requireAuth = require('../middleware/requireAuth');
 
 
 // Get all commercial bookings for a user
-router.get('/', async (req, res) => {
+router.get('/', requireAuth, async (req, res) => {
   try {
-    const userId = req.query.user_id;
-    if (!userId) {
-      return res.status(400).json({ message: 'User ID is required' });
-    }
+    const userId = req.user._id;
 
     const bookings = await Booking.find({ user: userId, type: 'commercial' })
       .populate({ path: 'flight', populate: { path: 'airline' } })
@@ -28,12 +26,9 @@ router.get('/', async (req, res) => {
 });
 
 // Get all charter bookings for a user
-router.get('/charters', async (req, res) => {
+router.get('/charters', requireAuth, async (req, res) => {
   try {
-    const userId = req.query.user_id;
-    if (!userId) {
-      return res.status(400).json({ message: 'User ID is required' });
-    }
+    const userId = req.user._id;
 
     const bookings = await Booking.find({ user: userId, type: 'private' })
       .populate('aircraft')
@@ -47,14 +42,11 @@ router.get('/charters', async (req, res) => {
 });
 
 // Book commercial flight
-router.post('/', async (req, res) => {
+router.post('/', requireAuth, async (req, res) => {
   try {
-    const userId = req.query.user_id;
+    const userId = req.user._id;
     const { flight_id, total_amount, seat_number, passengers } = req.body;
 
-    if (!userId) {
-      return res.status(400).json({ message: 'User ID is required' });
-    }
     if (!flight_id) {
       return res.status(400).json({ message: 'Flight ID is required' });
     }
@@ -153,7 +145,13 @@ router.post('/', async (req, res) => {
     await user.save();
 
     const { trackEvent } = require('../lib/analytics');
-    await trackEvent(req, 'book_flight', { flightId: flight._id, totalPrice: cost, class: cabinClass });
+    await trackEvent(req, 'booking_completed', {
+      bookingId: String(booking._id),
+      flightId: String(flight._id),
+      serviceType: 'commercial',
+      passengers: passengerList.length,
+      class: cabinClass
+    });
 
     // Decrement seat from flight if possible
     if (flight.availableSeats && flight.availableSeats[cabinClass] > 0) {
@@ -169,14 +167,11 @@ router.post('/', async (req, res) => {
 });
 
 // Book private jet charter
-router.post('/charter', async (req, res) => {
+router.post('/charter', requireAuth, async (req, res) => {
   try {
-    const userId = req.query.user_id;
+    const userId = req.user._id;
     const { aircraft_id, legs, catering, chauffeur, security, price } = req.body;
 
-    if (!userId) {
-      return res.status(400).json({ message: 'User ID is required' });
-    }
 
     const user = await User.findById(userId);
     if (!user) {
@@ -263,7 +258,12 @@ router.post('/charter', async (req, res) => {
     await user.save();
 
     const { trackEvent } = require('../lib/analytics');
-    await trackEvent(req, 'charter_request', { jetId: jet._id, departure: defaultLegs[0].from, arrival: defaultLegs[0].to });
+    await trackEvent(req, 'booking_completed', {
+      bookingId: String(booking._id),
+      aircraftId: String(jet._id),
+      serviceType: 'charter',
+      passengers: defaultLegs[0].passengers
+    });
 
     res.status(201).json(booking);
   } catch (error) {
@@ -273,9 +273,12 @@ router.post('/charter', async (req, res) => {
 });
 
 // Get a single booking by ID
-router.get('/:id', async (req, res) => {
+router.get('/:id', requireAuth, async (req, res) => {
   try {
-    const booking = await Booking.findById(req.params.id)
+    const query = req.user.role === 'admin'
+      ? { _id: req.params.id }
+      : { _id: req.params.id, user: req.user._id };
+    const booking = await Booking.findOne(query)
       .populate({
         path: 'flight',
         populate: {
@@ -548,9 +551,12 @@ router.get('/:id/boarding-pass/download', async (req, res) => {
 });
 
 // Cancel a booking and process FBO wallet refunds
-router.post('/:id/cancel', async (req, res) => {
+router.post('/:id/cancel', requireAuth, async (req, res) => {
   try {
-    const booking = await Booking.findById(req.params.id)
+    const query = req.user.role === 'admin'
+      ? { _id: req.params.id }
+      : { _id: req.params.id, user: req.user._id };
+    const booking = await Booking.findOne(query)
       .populate('flight')
       .populate('aircraft');
       
@@ -621,9 +627,11 @@ router.post('/:id/cancel', async (req, res) => {
     await user.save();
     
     const { trackEvent } = require('../lib/analytics');
-    if (booking.type === 'private') {
-      await trackEvent(req, 'cancel_charter', { requestId: booking._id, fromBooking: true });
-    }
+    await trackEvent(req, 'booking_cancelled', {
+      bookingId: String(booking._id),
+      serviceType: booking.type === 'private' ? 'charter' : 'commercial',
+      status: 'cancelled'
+    });
     
     // Create notification
     const Notification = require('../models/Notification');

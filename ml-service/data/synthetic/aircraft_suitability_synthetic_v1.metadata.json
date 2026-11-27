@@ -1,0 +1,87 @@
+{
+  "class_distribution": {
+    "conditionally_suitable": 3333,
+    "suitable": 3334,
+    "unsuitable": 3333
+  },
+  "class_sampling": "Balanced by rejection sampling of rule-labelled synthetic candidate pairs; not an estimate of real-world prevalence.",
+  "data_quality": {
+    "all_classes_present_check": "passed",
+    "expected_columns_check": "passed",
+    "missing_values_reported": true,
+    "pii_check": "passed; no identity fields are generated",
+    "row_count_check": "passed"
+  },
+  "dataset_name": "aircraft_suitability_synthetic_v1",
+  "dataset_type": "synthetic",
+  "features": [
+    "passengers",
+    "required_range_km",
+    "max_hourly_budget_usd",
+    "capacity",
+    "range_km",
+    "speed_kmh",
+    "hourly_rate_usd",
+    "capacity_margin",
+    "range_margin_ratio",
+    "budget_to_rate_ratio",
+    "capacity_meets_requirement",
+    "range_meets_requirement",
+    "budget_exceeded",
+    "aircraft_category",
+    "requested_category",
+    "mission_type"
+  ],
+  "generation_rules": {
+    "conditionally_suitable": "No unsuitable condition and fewer than 2 spare seats, less than 15% range margin, known rate over 85% of budget, or requested/actual category mismatch.",
+    "suitable": "Meets the above capacity/range/budget margins with no category mismatch.",
+    "unsuitable": "Capacity below passenger request, range more than 20% below requested range, or known budget exceeded by more than 50%."
+  },
+  "limitations": [
+    "Labels are generated from the documented rules and are not operator or customer outcomes.",
+    "Class balancing changes the synthetic class prevalence; model probabilities are not calibrated to real-world prevalence.",
+    "Synthetic sample values do not describe SkyLuxe fleet records or actual charter demand."
+  ],
+  "missing_values": {
+    "aircraft_category": 0,
+    "budget_exceeded": 1655,
+    "budget_to_rate_ratio": 1655,
+    "capacity": 0,
+    "capacity_margin": 0,
+    "capacity_meets_requirement": 0,
+    "hourly_rate_usd": 0,
+    "max_hourly_budget_usd": 1655,
+    "mission_type": 1512,
+    "passengers": 0,
+    "range_km": 0,
+    "range_margin_ratio": 0,
+    "range_meets_requirement": 0,
+    "requested_category": 8155,
+    "required_range_km": 0,
+    "speed_kmh": 785
+  },
+  "operational_database_reads": false,
+  "operational_database_writes": false,
+  "pii": false,
+  "sample_count": 10000,
+  "seed": 42017,
+  "synthetic_only": true,
+  "units": {
+    "aircraft_category": "synthetic category label",
+    "budget_exceeded": "0/1; missing if no budget or rate",
+    "budget_to_rate_ratio": "unitless ratio; missing if no budget or rate",
+    "capacity": "seats",
+    "capacity_margin": "seats",
+    "capacity_meets_requirement": "0/1; missing if unknown",
+    "hourly_rate_usd": "USD/hour",
+    "max_hourly_budget_usd": "USD/hour; optional",
+    "mission_type": "corporate, leisure or diplomatic; optional",
+    "passengers": "people",
+    "range_km": "km",
+    "range_margin_ratio": "unitless fraction",
+    "range_meets_requirement": "0/1; missing if unknown",
+    "requested_category": "synthetic requested category; optional",
+    "required_range_km": "km",
+    "speed_kmh": "km/hour; optional nominal synthetic value"
+  }
+}

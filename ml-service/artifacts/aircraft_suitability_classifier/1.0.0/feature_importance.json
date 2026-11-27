@@ -1,0 +1,82 @@
+[
+  {
+    "feature": "budget_to_rate_ratio",
+    "importance_mean": 0.25576387862418165,
+    "importance_std": 0.005330761492407323
+  },
+  {
+    "feature": "range_margin_ratio",
+    "importance_mean": 0.19814587043332965,
+    "importance_std": 0.005572403281246831
+  },
+  {
+    "feature": "capacity_margin",
+    "importance_mean": 0.1386883239609364,
+    "importance_std": 0.005278149541039624
+  },
+  {
+    "feature": "range_meets_requirement",
+    "importance_mean": 0.11087401844739064,
+    "importance_std": 0.003959571895278875
+  },
+  {
+    "feature": "capacity_meets_requirement",
+    "importance_mean": 0.08955372359804717,
+    "importance_std": 0.004385168594349222
+  },
+  {
+    "feature": "requested_category",
+    "importance_mean": 0.0800400746688337,
+    "importance_std": 0.004816708545788908
+  },
+  {
+    "feature": "budget_exceeded",
+    "importance_mean": 0.032439016617160685,
+    "importance_std": 0.00403535060161637
+  },
+  {
+    "feature": "aircraft_category",
+    "importance_mean": 0.010668792090758727,
+    "importance_std": 0.0013982309242772935
+  },
+  {
+    "feature": "max_hourly_budget_usd",
+    "importance_mean": 0.002667497994840717,
+    "importance_std": 0.0008434861812094118
+  },
+  {
+    "feature": "required_range_km",
+    "importance_mean": 0.0025339780837263072,
+    "importance_std": 0.0009799967874843467
+  },
+  {
+    "feature": "hourly_rate_usd",
+    "importance_mean": 0.0018670323092863984,
+    "importance_std": 0.001066926576076649
+  },
+  {
+    "feature": "passengers",
+    "importance_mean": 0.0016004875305726252,
+    "importance_std": 0.0011625937532159765
+  },
+  {
+    "feature": "range_km",
+    "importance_mean": 0.0006669036259896233,
+    "importance_std": 0.0011157100700745048
+  },
+  {
+    "feature": "mission_type",
+    "importance_mean": 0.000666825485265643,
+    "importance_std": 0.0012651598577275041
+  },
+  {
+    "feature": "speed_kmh",
+    "importance_mean": 0.0002667373414750651,
+    "importance_std": 0.0009979513559688284
+  },
+  {
+    "feature": "capacity",
+    "importance_mean": -0.00013334306676604513,
+    "importance_std": 0.0004989525823871118
+  }
+]

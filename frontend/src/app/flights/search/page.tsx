@@ -11,7 +11,6 @@ import {
   Sparkles, 
   Filter, 
   SlidersHorizontal, 
-  Map, 
   Loader2, 
   X, 
   ChevronDown, 
@@ -21,14 +20,10 @@ import {
   Zap, 
   Utensils, 
   Tv, 
-  Leaf, 
-  TrendingDown, 
-  Bell, 
   Info,
   Calendar,
   Layers,
   Award,
-  CircleDot
 } from "lucide-react";
 import Link from "next/link";
 import { useState, useEffect, useMemo, Suspense } from "react";
@@ -36,6 +31,23 @@ import { useSearchParams, useRouter } from "next/navigation";
 import { api } from "@/lib/api";
 import { useSkyLuxeStore } from "@/store/skyluxeStore";
 import { getAirportByCode, calculateDistanceKm } from "@/lib/airports";
+
+type FlightRecommendation = {
+  flightNumber: string;
+  airline: string;
+  fitScore: number;
+  recommendationRank: number;
+  reasons?: string[];
+  scoreBreakdown?: { fare: number; duration: number; personalHistory: number };
+};
+
+type FlightAdvisorResponse = {
+  flights?: Array<Omit<FlightRecommendation, "recommendationRank">>;
+  operationalReliability?: {
+    observedCancellationPercent?: number | null;
+    reliabilityAssessment?: string;
+  };
+};
 
 // Fallback logo helper with initials
 function SearchCardLogo({ logoUrl, airlineName, brandColor }: { logoUrl?: string; airlineName: string; brandColor?: string }) {
@@ -92,6 +104,8 @@ function SearchResultsContent() {
   // API loading & results states
   const [flights, setFlights] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
+  const [agentRecommendation, setAgentRecommendation] = useState<FlightAdvisorResponse | null>(null);
+  const [recommendationLoading, setRecommendationLoading] = useState(false);
   const [activeDate, setActiveDate] = useState(dateStr);
 
   // Accordion Expand state per flight ID
@@ -110,7 +124,6 @@ function SearchResultsContent() {
   const [refundableOnly, setRefundableOnly] = useState(false);
   const [sortBy, setSortBy] = useState<"best" | "price" | "duration" | "departure">("best");
   const [mobileFilterOpen, setMobileFilterOpen] = useState(false);
-  const [priceAlertActive, setPriceAlertActive] = useState(false);
 
   // Airport details
   const originAirport = useMemo(() => getAirportByCode(fromCode), [fromCode]);
@@ -126,17 +139,34 @@ function SearchResultsContent() {
   useEffect(() => {
     const fetchResults = async () => {
       setLoading(true);
+      setAgentRecommendation(null);
+      setRecommendationLoading(true);
       try {
         const cabinClass = selectedClass === "All" ? "economy" : selectedClass.toLowerCase();
-        
-        const results = await api.post<any[]>("/flights/search", {
+        const searchTo = toCode === "DXB" || toCode === "Dubai" ? "Dubai Al Maktoum" : toCode;
+        const searchBody = {
           from: fromCode,
-          to: toCode === "DXB" ? "Dubai Al Maktoum" : toCode === "Dubai" ? "Dubai Al Maktoum" : toCode,
+          to: searchTo,
           date: activeDate,
           passengers,
           class: ['economy', 'business', 'first'].includes(cabinClass) ? cabinClass : 'economy',
           type: tripType
-        });
+        };
+        const [results, agentResult] = await Promise.all([
+          api.post<any[]>("/flights/search", searchBody),
+          api.post<FlightAdvisorResponse>("/flights/recommendations", {
+            origin: fromCode,
+            destination: toCode,
+            departureDate: activeDate,
+            passengers,
+            cabin: ['economy', 'business', 'first'].includes(cabinClass) ? cabinClass : 'economy',
+          }).catch(() => null),
+        ]);
+        setAgentRecommendation(agentResult);
+        setRecommendationLoading(false);
+        const recommendationByFlight = new Map<string, FlightRecommendation>(
+          (agentResult?.flights || []).map((flight, index): [string, FlightRecommendation] => [String(flight.flightNumber), { ...flight, recommendationRank: index + 1 }])
+        );
 
         if (results && Array.isArray(results) && results.length > 0) {
           const mapped = results.map(f => {
@@ -156,10 +186,38 @@ function SearchResultsContent() {
               : (typeof f.price === 'number' ? f.price : 450);
 
             const depHours = !isNaN(depTime.getTime()) ? depTime.getHours() : 9;
+            const receivedAmenities = f.amenities && typeof f.amenities === 'object' && !Array.isArray(f.amenities)
+              ? f.amenities
+              : {};
+            const receivedSeatPitch = receivedAmenities.seatPitch && typeof receivedAmenities.seatPitch === 'object'
+              ? receivedAmenities.seatPitch
+              : {};
+            const amenities = {
+              wifi: typeof receivedAmenities.wifi === 'string' && receivedAmenities.wifi.trim() ? receivedAmenities.wifi : 'High-Speed Wi-Fi',
+              power: typeof receivedAmenities.power === 'string' && receivedAmenities.power.trim() ? receivedAmenities.power : 'AC & USB-C Ports',
+              meal: typeof receivedAmenities.meal === 'string' && receivedAmenities.meal.trim() ? receivedAmenities.meal : 'Complimentary Hot Gourmet Meal',
+              entertainment: typeof receivedAmenities.entertainment === 'string' && receivedAmenities.entertainment.trim() ? receivedAmenities.entertainment : '13.3-inch 4K OLED Screen',
+              seatPitch: {
+                economy: typeof receivedSeatPitch.economy === 'string' ? receivedSeatPitch.economy : '32 in',
+                business: typeof receivedSeatPitch.business === 'string' ? receivedSeatPitch.business : '78 in Lie-Flat',
+                first: typeof receivedSeatPitch.first === 'string' ? receivedSeatPitch.first : '82 in Private Suite',
+              },
+            };
+            const receivedBaggage = f.baggage && typeof f.baggage === 'object' && !Array.isArray(f.baggage)
+              ? f.baggage
+              : {};
+            const baggage = {
+              cabin: typeof receivedBaggage.cabin === 'string' && receivedBaggage.cabin.trim() ? receivedBaggage.cabin : '7 kg (1 pc) + Laptop',
+              checkinEconomy: typeof receivedBaggage.checkinEconomy === 'string' && receivedBaggage.checkinEconomy.trim() ? receivedBaggage.checkinEconomy : '15 kg',
+              checkinBusiness: typeof receivedBaggage.checkinBusiness === 'string' && receivedBaggage.checkinBusiness.trim() ? receivedBaggage.checkinBusiness : '30 kg',
+              checkinFirst: typeof receivedBaggage.checkinFirst === 'string' && receivedBaggage.checkinFirst.trim() ? receivedBaggage.checkinFirst : '50 kg',
+            };
 
+            const flightNumber = String(f.flightNumber || f.flight_number || f.id || "Flight details unavailable");
+            const recommendation = recommendationByFlight.get(flightNumber) || null;
             return {
-              id: f.flightNumber || f.id || `FL-${Math.floor(100 + Math.random() * 900)}`,
-              flightNumber: f.flightNumber || `FL-${Math.floor(100 + Math.random() * 900)}`,
+              id: flightNumber,
+              flightNumber,
               airline: airlineName,
               logo: logoUrl,
               brandColor: brandColor,
@@ -191,48 +249,40 @@ function SearchResultsContent() {
               stops: typeof f.stops === 'number' ? f.stops : 0,
               classType: mappedCabin === 'first' ? 'First Class Suite' : mappedCabin === 'business' ? 'Business Class' : 'Economy',
               tags: f.tags || ["Direct", "Hot Meal", "Lounge Access"],
-              baggage: f.baggage || {
-                cabin: "7 kg (1 pc) + Laptop",
-                checkinEconomy: "15 kg",
-                checkinBusiness: "30 kg",
-                checkinFirst: "50 kg"
-              },
-              amenities: f.amenities || {
-                wifi: "High-Speed Wi-Fi",
-                power: "AC & USB-C Ports",
-                meal: "Complimentary Hot Gourmet Meal",
-                entertainment: "13.3-inch 4K OLED Screen",
-                seatPitch: {
-                  economy: "32 in",
-                  business: "78 in Lie-Flat",
-                  first: "82 in Private Suite"
-                }
-              },
-              eco: f.eco || {
-                co2Kg: Math.round(routeDistanceKm * 0.09),
-                diffPercent: -14,
-                label: "14% less CO₂ than route average"
-              },
-              onTime: f.onTime || {
-                rate: "95%",
-                status: "Highly punctual"
-              },
+              baggage,
+              amenities,
+              recommendation,
+              fitScore: recommendation?.fitScore,
               fareRules: f.fareRules || {
                 isRefundable: true,
                 freeCancellationHours: 24,
                 rescheduleFee: "$0 up to 4 hrs before flight"
               },
-              availableSeats: f.availableSeats || { economy: 42, business: 8, first: 2 }
+              availableSeats: f.availableSeats || { economy: 0, business: 0, first: 0 }
             };
           });
-          setFlights(mapped);
+          const prices = mapped.map((flight: any) => Number(flight.price)).filter((value: number) => Number.isFinite(value) && value > 0);
+          const durations = mapped.map((flight: any) => Number(flight.durationMins)).filter((value: number) => Number.isFinite(value) && value > 0);
+          const rangeScore = (value: number, values: number[]) => {
+            const min = Math.min(...values);
+            const max = Math.max(...values);
+            return max === min ? 50 : Math.round(100 - ((value - min) / (max - min)) * 100);
+          };
+          setFlights(mapped.map((flight: any) => ({
+            ...flight,
+            comparisonScore: typeof flight.fitScore === "number"
+              ? undefined
+              : Math.round(rangeScore(Number(flight.price), prices) * 0.65 + rangeScore(Number(flight.durationMins), durations) * 0.35),
+          })));
         } else {
           setFlights([]);
         }
       } catch (e) {
         console.error("Flight search API failed:", e);
+        setAgentRecommendation(null);
         setFlights([]);
       } finally {
+        setRecommendationLoading(false);
         setLoading(false);
       }
     };
@@ -331,9 +381,13 @@ function SearchResultsContent() {
       })
       .sort((a, b) => {
         if (sortBy === "best") {
-          // Score formula: price + (duration * $0.4) - airline bonus
-          const scoreA = a.price + a.durationMins * 0.5 - (a.airline.includes("Emirates") || a.airline.includes("Singapore") ? 50 : 0);
-          const scoreB = b.price + b.durationMins * 0.5 - (b.airline.includes("Emirates") || b.airline.includes("Singapore") ? 50 : 0);
+          const matchScoreA = typeof a.fitScore === "number" ? a.fitScore : a.comparisonScore;
+          const matchScoreB = typeof b.fitScore === "number" ? b.fitScore : b.comparisonScore;
+          if (typeof matchScoreA === "number" && typeof matchScoreB === "number") return matchScoreB - matchScoreA;
+          if (typeof matchScoreA === "number") return -1;
+          if (typeof matchScoreB === "number") return 1;
+          const scoreA = a.price + a.durationMins * 0.5;
+          const scoreB = b.price + b.durationMins * 0.5;
           return scoreA - scoreB;
         }
         if (sortBy === "price") return a.price - b.price;
@@ -342,6 +396,11 @@ function SearchResultsContent() {
         return 0;
       });
   }, [flights, selectedAirlines, selectedStops, maxPrice, refundableOnly, timeSlots, selectedAircrafts, sortBy]);
+
+  const topRecommendation = useMemo(
+    () => filteredFlights.find(flight => typeof flight.fitScore === "number" || typeof flight.comparisonScore === "number") || null,
+    [filteredFlights]
+  );
 
   // Unique airlines for filter
   const availableAirlines = useMemo(() => {
@@ -620,7 +679,7 @@ function SearchResultsContent() {
           {/* Quick Sort Tabs (Google Flights style: Best / Cheapest / Fastest / Earliest) */}
           <div className="glass-panel p-2 rounded-2xl border border-white/10 bg-onyx/40 flex flex-wrap gap-1.5 sm:gap-2">
             {[
-              { id: "best", label: "Best Experience", desc: "Optimal duration & carrier" },
+              { id: "best", label: "SkyLuxe Pick", desc: "Agent fit score when available" },
               { id: "price", label: "Cheapest Fare", desc: "Lowest price first" },
               { id: "duration", label: "Fastest Flight", desc: "Shortest duration" },
               { id: "departure", label: "Earliest Departure", desc: "Morning flights first" }
@@ -642,34 +701,41 @@ function SearchResultsContent() {
             ))}
           </div>
 
-          {/* Price Insights & Live Intelligence Card */}
-          <div className="glass-panel p-4 sm:p-5 rounded-2xl border border-white/10 bg-gradient-to-r from-emerald-500/10 via-transparent to-transparent flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
-            <div className="flex items-center gap-3.5">
-              <div className="w-10 h-10 rounded-xl bg-emerald-500/20 border border-emerald-500/30 flex items-center justify-center shrink-0">
-                <TrendingDown className="w-5 h-5 text-emerald-400" />
+          {/* Agent recommendation and evidence-backed reliability */}
+          <div className="glass-panel p-4 sm:p-5 rounded-2xl border border-gold/20 bg-gradient-to-r from-gold/10 via-transparent to-transparent">
+            <div className="flex items-start gap-3.5">
+              <div className="w-10 h-10 rounded-xl bg-gold/15 border border-gold/25 flex items-center justify-center shrink-0">
+                <Sparkles className="w-5 h-5 text-gold" />
               </div>
-              <div>
-                <p className="text-white text-xs sm:text-sm font-medium flex items-center gap-2">
-                  <span>Prices are currently <strong className="text-emerald-400 font-semibold">Typical for this Route</strong></span>
-                  <span className="text-[10px] bg-emerald-500/20 text-emerald-300 px-2 py-0.5 rounded-full font-mono font-bold uppercase">Great Value</span>
-                </p>
-                <p className="text-platinum/50 text-[11px] font-light">
-                  Direct non-stop service between {fromCode} and {toCode} with premium onboard dining.
-                </p>
+              <div className="min-w-0">
+                <p className="text-white text-sm font-semibold">SkyLuxe Flight Advisor</p>
+                {recommendationLoading ? (
+                <p className="text-platinum/60 text-xs mt-1">Comparing the returned fare and duration options…</p>
+                ) : topRecommendation ? (
+                  <p className="text-platinum/70 text-xs mt-1">
+                    Top option: <span className="text-gold font-semibold">{topRecommendation.airline} {topRecommendation.flightNumber}</span>
+                    <span className="ml-2 text-white">{typeof topRecommendation.fitScore === "number" ? `Personalized fit ${topRecommendation.fitScore}/100` : `Fare and duration match ${topRecommendation.comparisonScore}/100`}</span>
+                    <span className="block text-platinum/45 mt-1">{typeof topRecommendation.fitScore === "number" ? "Transparent heuristic, not a probability or trained-model confidence." : "Compared with the options returned in this search; lower fare and shorter duration score higher."}</span>
+                  </p>
+                ) : (
+                  <p className="text-platinum/60 text-xs mt-1">No flight options were returned to compare.</p>
+                )}
+                <div className="mt-3 pt-3 border-t border-white/10">
+                  <p className="text-white text-xs font-medium">
+                    Cancellation history: {agentRecommendation?.operationalReliability?.observedCancellationPercent != null
+                      ? `${agentRecommendation.operationalReliability.observedCancellationPercent}% observed historical route rate`
+                      : agentRecommendation?.operationalReliability
+                        ? "No verified route outcomes available yet"
+                        : "Sign in to check verified route history"}
+                  </p>
+                  <p className="text-platinum/45 text-[10px] mt-1">
+                    {agentRecommendation?.operationalReliability?.observedCancellationPercent != null
+                      ? "Historical rate only; it is not a prediction for any individual flight."
+                      : agentRecommendation?.operationalReliability?.reliabilityAssessment || "No cancellation estimate is shown without verified historical outcomes."}
+                  </p>
+                </div>
               </div>
             </div>
-
-            <button
-              onClick={() => setPriceAlertActive(prev => !prev)}
-              className={`px-3.5 py-2 rounded-xl text-xs font-mono flex items-center gap-2 border transition-all shrink-0 ${
-                priceAlertActive
-                  ? "bg-emerald-500 text-black border-emerald-400 font-bold"
-                  : "bg-white/5 border-white/10 text-platinum hover:text-white"
-              }`}
-            >
-              <Bell className="w-3.5 h-3.5" />
-              <span>{priceAlertActive ? "Tracking Active" : "Track Prices"}</span>
-            </button>
           </div>
 
           {/* Flight Search Results List */}
@@ -677,8 +743,8 @@ function SearchResultsContent() {
             {loading ? (
               <div className="glass-panel p-16 rounded-3xl border border-white/10 text-center flex flex-col items-center justify-center">
                 <Loader2 className="w-10 h-10 text-gold animate-spin mb-4" />
-                <h4 className="text-white text-base font-serif font-bold mb-1">Scanning Global Airline Manifests</h4>
-                <p className="text-platinum/50 text-xs font-mono">Fetching live fares, real-time terminals, and baggage rules...</p>
+                <h4 className="text-white text-base font-serif font-bold mb-1">Searching commercial flight options</h4>
+                <p className="text-platinum/50 text-xs font-mono">Loading fare snapshots and matching SkyLuxe Advisor results...</p>
               </div>
             ) : filteredFlights.length > 0 ? (
               filteredFlights.map((flight) => {
@@ -715,13 +781,16 @@ function SearchResultsContent() {
                           <p className="text-[11px] font-mono text-platinum/60 truncate">
                             {flight.flightNumber} • {flight.aircraft}
                           </p>
-                          <div className="flex items-center gap-1.5 mt-1">
-                            <span className="text-[9px] bg-emerald-500/15 text-emerald-400 border border-emerald-500/30 px-1.5 py-0.5 rounded font-mono font-semibold flex items-center gap-1">
-                              <Leaf className="w-2.5 h-2.5" /> {flight.eco.diffPercent}% CO₂
-                            </span>
-                            <span className="text-[9px] bg-white/5 text-platinum/60 px-1.5 py-0.5 rounded font-mono">
-                              {flight.onTime.rate} on-time
-                            </span>
+                          <div className="flex items-center gap-1.5 mt-1 flex-wrap">
+                            {flight.recommendation ? (
+                              <span className="text-[9px] bg-gold/15 text-gold border border-gold/30 px-1.5 py-0.5 rounded font-mono font-semibold">
+                                Advisor pick #{flight.recommendation.recommendationRank} · Fit {flight.recommendation.fitScore}/100
+                              </span>
+                            ) : (
+                              <span className="text-[9px] bg-white/5 text-platinum/55 px-1.5 py-0.5 rounded font-mono">
+                                Search match · {flight.comparisonScore}/100
+                              </span>
+                            )}
                           </div>
                         </div>
                       </div>
@@ -806,7 +875,7 @@ function SearchResultsContent() {
                         <span>•</span>
                         <span className="flex items-center gap-1"><Luggage className="w-3 h-3 text-platinum/70" /> Check-in: {flight.baggage.checkinEconomy}</span>
                         <span>•</span>
-                        <span className="flex items-center gap-1"><Utensils className="w-3 h-3 text-gold" /> {flight.amenities.meal.split(" ")[0]} Included</span>
+                        <span className="flex items-center gap-1"><Utensils className="w-3 h-3 text-gold" /> {typeof flight.amenities?.meal === "string" ? flight.amenities.meal.split(" ")[0] : "Meal"} Included</span>
                         <span>•</span>
                         <span className="flex items-center gap-1"><Wifi className="w-3 h-3 text-platinum/70" /> {flight.amenities.wifi}</span>
                       </div>
@@ -830,6 +899,16 @@ function SearchResultsContent() {
                           transition={{ duration: 0.3 }}
                           className="border-t border-gold/20 bg-black/40 p-5 sm:p-7 space-y-6"
                         >
+                          {flight.recommendation && (
+                            <section className="rounded-2xl border border-gold/20 bg-gold/[0.04] p-4">
+                              <h4 className="text-xs font-mono font-bold uppercase tracking-wider text-gold">Why SkyLuxe ranked this flight</h4>
+                              <ul className="mt-2 space-y-1.5 text-xs text-platinum/70">
+                                {(flight.recommendation.reasons || []).map((reason: string, index: number) => <li key={index}>• {reason}</li>)}
+                              </ul>
+                              <p className="mt-2 text-[10px] text-platinum/45">The fit score is a transparent heuristic. It does not represent punctuality, safety, or cancellation probability.</p>
+                            </section>
+                          )}
+
                           {/* Accordion Tabs */}
                           <div className="flex flex-wrap gap-2 border-b border-white/10 pb-3">
                             {[
@@ -874,7 +953,7 @@ function SearchResultsContent() {
                                 <span className="text-[10px] font-mono text-platinum/50 uppercase tracking-widest">Cruising Phase</span>
                                 <p className="text-sm font-semibold text-white">{flight.aircraft}</p>
                                 <p className="text-xs font-mono text-emerald-400">Direct Flight Path • 38,000 ft</p>
-                                <p className="text-xs font-mono text-platinum/50">CO₂: {flight.eco.co2Kg} kg ({flight.eco.diffPercent}% vs route avg)</p>
+                                <p className="text-xs font-mono text-platinum/50">Emissions data unavailable from the current flight source.</p>
                               </div>
 
                               <div className="space-y-2 p-4 rounded-2xl bg-white/[0.02] border border-white/5">

@@ -1,64 +1,105 @@
 "use client";
 
-import { motion } from "framer-motion";
-import { Sparkles, ArrowRight, Compass, ShieldCheck } from "lucide-react";
+import { FormEvent, useState } from "react";
+import { AlertCircle, Loader2, Plane, Send, Sparkles } from "lucide-react";
 import Link from "next/link";
+import { sendChatMessage, toAiError } from "@/lib/aiApi";
+import { useAuth } from "@/context/AuthContext";
 
-const recommendations = [
-  {
-    id: "g700-rec",
-    title: "Gulfstream G700 Availability",
-    category: "Aircraft Recommendation",
-    desc: "Voted optimal for your scheduled London trips. Restructures seating configs to fit your typical 5-passenger board manifests.",
-    cta: "Configure Jet",
-    link: "/fleet/gulfstream-g700"
-  },
-  {
-    id: "burj-rec",
-    title: "Burj Al Arab Suite Upgrade",
-    category: "Resort Partnership",
-    desc: "Founder's Club benefits allow complimentary upgrade to the Royal Suite on your next landing at Dubai (DWC).",
-    cta: "Consult Concierge",
-    link: "/concierge"
-  },
-  {
-    id: "route-rec",
-    title: "Seasonal Monsoon Routing",
-    category: "Airspace Optimization",
-    desc: "Cortex AI indicates weather systems over Mumbai airspace. Suggests alternate morning flight blocks to bypass delays.",
-    cta: "View Operational Map",
-    link: "/dashboard/trips"
-  }
-];
+type TraceItem = { step: number; tool: string; ok: boolean; ms: number };
 
 export default function AIRecommendations() {
-  return (
-    <div className="space-y-8 flex-1 pb-12">
-      <div>
-        <h1 className="text-3xl font-serif font-bold text-white mb-2">Cortex AI Recommendations</h1>
-        <p className="text-platinum/50 font-light text-sm">Review hyper-personalized route updates, matching private jets, and FBO hotel partnerships.</p>
-      </div>
+  const { refreshBackendToken } = useAuth();
+  const [origin, setOrigin] = useState("Delhi (DEL)");
+  const [destination, setDestination] = useState("Bengaluru (BLR)");
+  const [date, setDate] = useState("");
+  const [passengers, setPassengers] = useState(1);
+  const [cabin, setCabin] = useState("economy");
+  const [budget, setBudget] = useState("");
+  const [conversationId, setConversationId] = useState<string | null>(null);
+  const [reply, setReply] = useState("");
+  const [agent, setAgent] = useState("");
+  const [trace, setTrace] = useState<TraceItem[]>([]);
+  const [choices, setChoices] = useState<string[]>([]);
+  const [error, setError] = useState("");
+  const [loading, setLoading] = useState(false);
 
-      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-8">
-        {recommendations.map((rec) => (
-          <div key={rec.id} className="glass-panel p-8 rounded-3xl border border-gold/20 bg-gradient-to-br from-gold/5 to-transparent flex flex-col justify-between group">
-            <div>
-              <div className="flex items-center gap-2 mb-4">
-                <Sparkles className="w-4 h-4 text-gold animate-pulse" />
-                <span className="text-[10px] text-gold uppercase tracking-widest font-mono">{rec.category}</span>
-              </div>
-              <h3 className="text-2xl font-serif font-bold text-white mb-3">{rec.title}</h3>
-              <p className="text-sm font-light text-platinum/70 leading-relaxed mb-6">{rec.desc}</p>
-            </div>
-            
-            <Link href={rec.link} className="w-full">
-              <button className="w-full py-3 rounded-xl bg-white/5 border border-white/10 hover:bg-gold hover:text-onyx hover:border-gold font-bold transition-all duration-300 flex items-center justify-center gap-2 text-xs uppercase tracking-widest">
-                {rec.cta} <ArrowRight className="w-3.5 h-3.5" />
-              </button>
-            </Link>
+  const ask = async (message: string, continueConversation = false) => {
+    setLoading(true); setError(""); setChoices([]);
+    try {
+      const result = await sendChatMessage({ message, conversationId: continueConversation ? conversationId : null }, { refreshToken: refreshBackendToken });
+      setConversationId(result.conversationId);
+      setReply(result.reply);
+      setAgent(result.agent);
+      setTrace(result.trace);
+      setChoices(result.interaction?.options || []);
+    } catch (err) {
+      setError(toAiError(err).message);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleSubmit = (event: FormEvent) => {
+    event.preventDefault();
+    const parts = [
+      `Find and rank commercial flights from ${origin} to ${destination}`,
+      date ? `on ${date}` : "for the earliest listed date",
+      `for ${passengers} passenger${passengers === 1 ? "" : "s"} in ${cabin}`,
+      budget ? `with a maximum fare budget of ${budget} per passenger` : "",
+      "Use the SkyLuxe Flight Recommendation agent and explain the heuristic trade-offs. Do not book anything."
+    ].filter(Boolean);
+    setConversationId(null);
+    void ask(parts.join(" "));
+  };
+
+  return (
+    <div className="flex-1 space-y-8 pb-12">
+      <header>
+        <div className="mb-3 inline-flex items-center gap-2 text-gold"><Sparkles className="h-4 w-4" /><span className="text-xs uppercase tracking-[0.2em]">SkyLuxe Agent</span></div>
+        <h1 className="mb-2 text-3xl font-serif font-bold text-white">Flight Recommendations</h1>
+        <p className="max-w-3xl text-sm font-light text-platinum/55">Rank listed SkyLuxe commercial flights using fare, duration, seats, and—when available—your own booking history.</p>
+      </header>
+
+      <div className="grid items-start gap-6 xl:grid-cols-[minmax(320px,0.8fr)_minmax(0,1.2fr)]">
+        <form onSubmit={handleSubmit} className="glass-panel space-y-5 rounded-3xl border border-white/10 bg-onyx p-6">
+          <div className="grid grid-cols-2 gap-3">
+            <Field label="From" value={origin} onChange={setOrigin} placeholder="City or airport code" />
+            <Field label="To" value={destination} onChange={setDestination} placeholder="City or airport code" />
           </div>
-        ))}
+          <div className="grid grid-cols-2 gap-3">
+            <label className="block text-xs text-platinum/60">Departure date <input type="date" value={date} onChange={e => setDate(e.target.value)} className="mt-2 w-full rounded-xl border border-white/10 bg-white/5 p-3 text-sm text-white outline-none focus:border-gold/40" /></label>
+            <label className="block text-xs text-platinum/60">Cabin <select value={cabin} onChange={e => setCabin(e.target.value)} className="mt-2 w-full rounded-xl border border-white/10 bg-[#111] p-3 text-sm text-white outline-none focus:border-gold/40"><option value="economy">Economy</option><option value="business">Business</option><option value="first">First</option></select></label>
+          </div>
+          <div className="grid grid-cols-2 gap-3">
+            <label className="block text-xs text-platinum/60">Passengers <input type="number" min={1} max={20} value={passengers} onChange={e => setPassengers(Number(e.target.value))} className="mt-2 w-full rounded-xl border border-white/10 bg-white/5 p-3 text-sm text-white outline-none focus:border-gold/40" /></label>
+            <label className="block text-xs text-platinum/60">Max fare per passenger (optional) <input type="number" min={1} value={budget} onChange={e => setBudget(e.target.value)} placeholder="Any" className="mt-2 w-full rounded-xl border border-white/10 bg-white/5 p-3 text-sm text-white outline-none focus:border-gold/40" /></label>
+          </div>
+          <button disabled={loading || !origin.trim() || !destination.trim()} className="flex w-full items-center justify-center gap-2 rounded-xl bg-gold px-4 py-3 font-semibold text-onyx transition hover:bg-gold-light disabled:opacity-50">
+            {loading ? <Loader2 className="h-4 w-4 animate-spin" /> : <Send className="h-4 w-4" />}
+            {loading ? "Searching listed flights…" : "Get recommendations"}
+          </button>
+          <p className="text-xs leading-relaxed text-platinum/40">The ranking is a deterministic heuristic, not a trained model or probability. Stored flights and fares may not reflect live supplier availability.</p>
+        </form>
+
+        <section className="glass-panel min-h-72 rounded-3xl border border-gold/15 bg-white/[0.025] p-6" aria-live="polite">
+          {error ? <div className="flex gap-3 text-sm text-red-200"><AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />{error}</div> : reply ? (
+            <>
+              <div className="mb-4 flex items-center gap-2 text-xs uppercase tracking-widest text-gold"><Plane className="h-4 w-4" />{agent.replaceAll("_", " ") || "Recommendation"}</div>
+              <p className="whitespace-pre-wrap text-sm leading-7 text-platinum/80">{reply}</p>
+              {choices.length > 0 && <div className="mt-5 flex flex-wrap gap-2">{choices.map(choice => <button key={choice} disabled={loading} onClick={() => void ask(choice, true)} className="rounded-xl border border-gold/30 bg-gold/5 px-4 py-2 text-sm text-white hover:bg-gold/15 disabled:opacity-50">{choice}</button>)}</div>}
+              {trace.length > 0 && <details className="mt-5 rounded-xl border border-white/10 bg-black/20 p-3 text-xs text-platinum/60"><summary className="cursor-pointer text-gold">Agent trace · {trace.length} tool{trace.length === 1 ? "" : "s"}</summary><ul className="mt-2 space-y-1 font-mono">{trace.map((item, index) => <li key={`${item.step}-${item.tool}-${index}`} className="flex justify-between gap-4"><span>{item.tool} · {item.ok ? "ok" : "unavailable"}</span><span>{item.ms} ms</span></li>)}</ul></details>}
+            </>
+          ) : (
+            <div className="flex min-h-60 flex-col items-center justify-center text-center"><Plane className="mb-4 h-8 w-8 text-gold/50" /><p className="text-white">Choose a route to start.</p><p className="mt-2 max-w-md text-sm text-platinum/45">The agent searches the records and shows its ranking reasons. It does not reserve or book a flight.</p></div>
+          )}
+          <Link href="/concierge" className="mt-6 inline-block text-xs text-platinum/40 underline decoration-white/20 underline-offset-4 hover:text-gold">Ask the SkyLuxe concierge instead</Link>
+        </section>
       </div>
     </div>
   );
+}
+
+function Field({ label, value, onChange, placeholder }: { label: string; value: string; onChange: (value: string) => void; placeholder: string }) {
+  return <label className="block text-xs text-platinum/60">{label}<input value={value} onChange={e => onChange(e.target.value)} placeholder={placeholder} className="mt-2 w-full rounded-xl border border-white/10 bg-white/5 p-3 text-sm text-white outline-none focus:border-gold/40" /></label>;
 }

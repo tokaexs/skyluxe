@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { Plane, LayoutDashboard, ShieldCheck, Wallet, User, Bell, LogOut, Gift, Star, Map, Navigation, Sparkles, Activity, Award, Home as HomeIcon, Menu, X, Zap } from "lucide-react";
+import { Plane, LayoutDashboard, ShieldCheck, Wallet, User, Bell, LogOut, Gift, Star, Map, Navigation, Sparkles, Activity, Award, Home as HomeIcon, Menu, X, Zap, BookOpen, Bot } from "lucide-react";
 import { useAuth } from "@/context/AuthContext";
 import { useSkyLuxeStore } from "@/store/skyluxeStore";
 import { useUser, UserButton } from "@clerk/nextjs";
@@ -55,6 +55,8 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
 
   if (profile?.role === "admin") {
     links.push({ name: "Admin Airlines", href: "/dashboard/admin/airlines", icon: ShieldCheck });
+    links.push({ name: "Knowledge Center", href: "/dashboard/knowledge", icon: BookOpen });
+    links.push({ name: "AI Control Center", href: "/dashboard/ai-control", icon: Bot });
   }
 
   const renderNavLinks = () => (

@@ -1,4 +1,6 @@
 const express = require('express');
+const rateLimit = require('express-rate-limit');
+const mongoose = require('mongoose');
 const OpenAI = require('openai');
 const PrivateJet = require('../models/PrivateJet');
 const router = express.Router();
@@ -14,13 +16,28 @@ const openrouter = new OpenAI({
 
 const User = require('../models/User');
 const ConciergeRequest = require('../models/ConciergeRequest');
+const Conversation = require('../models/Conversation');
 const requireAuth = require('../middleware/requireAuth');
+const optionalAuth = require('../middleware/optionalAuth');
+const { trackEvent } = require('../lib/analytics');
+const { buildTravelItinerary, airportCode } = require('../lib/travelItinerarySearch');
+const membershipPlans = require('../lib/membershipPlans');
+
+const itinerarySearchLimiter = rateLimit({
+  windowMs: 10 * 60 * 1000,
+  max: 6,
+  standardHeaders: true,
+  legacyHeaders: false,
+  keyGenerator: req => String(req.user?._id || req.user?.id || 'anonymous'),
+  validate: false,
+  message: { success: false, error: 'Travel search refresh limit reached. Please try again in a few minutes.' }
+});
 
 // ============================================================
 // AI CONCIERGE
 // POST /api/concierge/ai
 // ============================================================
-router.post('/ai/search-jets', async (req, res) => {
+router.post('/ai/search-jets', optionalAuth, async (req, res) => {
   try {
     const {
       passengers,
@@ -67,6 +84,8 @@ router.post('/ai/search-jets', async (req, res) => {
       .limit(10)
       .lean();
 
+    await trackEvent(req, 'concierge_interaction', { agent: 'aircraft_search', eventCount: 1 });
+
     res.json({
       success: true,
       count: jets.length,
@@ -88,7 +107,7 @@ router.post('/ai/search-jets', async (req, res) => {
     });
   }
 });
-router.post('/ai', async (req, res) => {
+router.post('/ai', optionalAuth, async (req, res) => {
   try {
     const { message, conversation = [] } = req.body;
 
@@ -221,6 +240,8 @@ through Skyluxe's booking system.
       completion.choices?.[0]?.message?.content ||
       'I apologize, but I was unable to process your request right now.';
 
+    await trackEvent(req, 'concierge_interaction', { agent: 'concierge_chat', eventCount: 1 });
+
     return res.json({
       success: true,
       reply,
@@ -248,15 +269,9 @@ through Skyluxe's booking system.
 // ============================================================
 
 // Get all concierge requests for a user
-router.get('/', async (req, res) => {
+router.get('/', requireAuth, async (req, res) => {
   try {
-    const userId = req.query.user_id;
-
-    if (!userId) {
-      return res.status(400).json({
-        message: 'User ID is required'
-      });
-    }
+    const userId = req.user._id;
 
     const requests = await ConciergeRequest
       .find({ user: userId })
@@ -274,16 +289,10 @@ router.get('/', async (req, res) => {
 });
 
 // Create a new concierge request
-router.post('/', async (req, res) => {
+router.post('/', requireAuth, async (req, res) => {
   try {
-    const userId = req.query.user_id;
+    const userId = req.user._id;
     const { type, details } = req.body;
-
-    if (!userId) {
-      return res.status(400).json({
-        message: 'User ID is required'
-      });
-    }
 
     if (!type || !details) {
       return res.status(400).json({
@@ -310,10 +319,7 @@ router.post('/', async (req, res) => {
 
     const { trackEvent } = require('../lib/analytics');
 
-    await trackEvent(req, 'concierge_request', {
-      type,
-      details
-    });
+    await trackEvent(req, 'concierge_request_submitted', { serviceType: type, requestId: String(request._id) });
 
     res.status(201).json(request);
 
@@ -398,8 +404,8 @@ router.post('/request', requireAuth, async (req, res) => {
     const { trackEvent } = require('../lib/analytics');
 
     await trackEvent(req, 'concierge_request', {
-      type: service,
-      details
+      requestId: String(request._id),
+      serviceType: service
     });
 
     res.status(201).json({
@@ -446,6 +452,58 @@ router.get('/requests', requireAuth, async (req, res) => {
     res.status(500).json({
       error: 'Server error'
     });
+  }
+});
+
+// A travel plan exists only after its concierge request has been approved and
+// submitted. Public travel inventory is fetched on demand; customer data stays
+// scoped to the request owner.
+router.get('/requests/:id/itinerary', requireAuth, itinerarySearchLimiter, async (req, res) => {
+  if (!mongoose.isValidObjectId(req.params.id)) {
+    return res.status(400).json({ success: false, error: 'Invalid request id' });
+  }
+  try {
+    const userId = req.user.userId || req.user.id || req.user._id;
+    const [request, user] = await Promise.all([
+      ConciergeRequest.findOne({ _id: req.params.id, user: userId, type: { $in: ['travel_planning', 'hotel_accommodation'] } }).lean(),
+      User.findById(userId).select('membership preferences').lean()
+    ]);
+    if (!request) return res.status(404).json({ success: false, error: 'Travel plan request not found' });
+
+    const conversation = await Conversation.findOne({
+      user: userId,
+      messages: { $elemMatch: { 'widgetData.result.requestId': String(request._id) } }
+    }).select('messages').lean().catch(() => null);
+    const approvalIndex = conversation?.messages?.findIndex(message => String(message.widgetData?.result?.requestId || '') === String(request._id)) ?? -1;
+    const priorMessages = approvalIndex >= 0 ? conversation.messages.slice(0, approvalIndex).slice(-16) : [];
+    const context = {
+      userMessages: priorMessages.filter(message => message.sender === 'user').map(message => message.text),
+      assistantMessages: priorMessages.filter(message => message.sender === 'ai').map(message => message.text)
+    };
+    const adultsFromRequest = Number(String(request.details).match(/\b(?:passengers|travelers|travellers|adults)\s*:\s*(\d+)/i)?.[1]);
+    const requestedAdults = Math.floor(Number(req.query.adults)) || adultsFromRequest || undefined;
+    const requestedOrigin = typeof req.query.origin === 'string' ? req.query.origin.trim() : '';
+    if (requestedOrigin && !airportCode(requestedOrigin)) {
+      return res.status(400).json({ success: false, error: 'Choose a supported departure city or airport code.' });
+    }
+    const itinerary = await buildTravelItinerary({ details: request.details, context, adults: requestedAdults, origin: requestedOrigin });
+    const tier = String(user?.membership || '').toLowerCase().replace(/\s+/g, '_');
+    const plan = membershipPlans.find(item => item.id === tier);
+    return res.json({
+      success: true,
+      request: { id: String(request._id), status: request.status, createdAt: request.createdAt },
+      membership: { tier: user?.membership || 'none', benefits: plan?.benefits || [] },
+      preferences: {
+        groundTransport: itinerary.trip.groundTransport || user?.preferences?.groundTransport || null,
+        dining: itinerary.trip.diningPreferences || user?.preferences?.dietary || null,
+        beverages: user?.preferences?.beverages || null,
+        specialRequests: itinerary.trip.specialRequests || null
+      },
+      itinerary
+    });
+  } catch (error) {
+    console.error('Travel itinerary generation error:', error);
+    return res.status(500).json({ success: false, error: 'Unable to prepare this itinerary right now' });
   }
 });
 

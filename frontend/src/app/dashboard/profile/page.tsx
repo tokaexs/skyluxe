@@ -6,6 +6,7 @@ import { useSkyLuxeStore } from "@/store/skyluxeStore";
 import { useUser } from "@clerk/nextjs";
 import { useState, useEffect } from "react";
 import Link from "next/link";
+import { api } from "@/lib/api";
 
 export default function Profile() {
   const { user, isLoaded } = useUser();
@@ -23,6 +24,9 @@ export default function Profile() {
 
   const [savingDetails, setSavingDetails] = useState(false);
   const [savingPrefs, setSavingPrefs] = useState(false);
+  const [analyticsConsent, setAnalyticsConsent] = useState(false);
+  const [savingConsent, setSavingConsent] = useState(false);
+  const [consentError, setConsentError] = useState("");
   const [successMsg, setSuccessMsg] = useState("");
 
   // Sync component state with Clerk user & global store profile on mount/change
@@ -46,6 +50,12 @@ export default function Profile() {
     setGroundTransport(profile.preferences?.groundTransport || "Luxury SUV (Cadillac Escalade / Range Rover)");
     setCabinAmbiance(profile.preferences?.cabinAmbiance || "");
   }, [profile, user]);
+
+  useEffect(() => {
+    api.get<{ analyticsConsent: boolean }>("/analytics/consent")
+      .then((result) => setAnalyticsConsent(result.analyticsConsent === true))
+      .catch(() => setConsentError("Sign in with your SkyLuxe account to manage analytics consent."));
+  }, []);
 
   const handleSaveDetails = async () => {
     setSavingDetails(true);
@@ -80,6 +90,20 @@ export default function Profile() {
       console.error("Failed to update preferences", e);
     } finally {
       setSavingPrefs(false);
+    }
+  };
+
+  const handleSaveConsent = async () => {
+    setSavingConsent(true);
+    setConsentError("");
+    try {
+      await api.put<{ analyticsConsent: boolean }>("/analytics/consent", { analyticsConsent });
+      setSuccessMsg(analyticsConsent ? "Optional analytics consent saved." : "Analytics consent withdrawn.");
+      setTimeout(() => setSuccessMsg(""), 3000);
+    } catch {
+      setConsentError("Unable to save your analytics choice. Please sign in and try again.");
+    } finally {
+      setSavingConsent(false);
     }
   };
 
@@ -286,6 +310,31 @@ export default function Profile() {
             >
               {savingPrefs && <Loader2 className="w-4 h-4 animate-spin text-onyx" />}
               Update Preferences
+            </button>
+          </div>
+
+          <div className="glass-panel p-8 rounded-3xl border border-white/10">
+            <h3 className="text-xl font-serif font-bold text-white mb-3">Optional product analytics</h3>
+            <p className="text-sm text-platinum/55 leading-relaxed mb-5">
+              If enabled, SkyLuxe may use limited route, passenger-count, aircraft-selection, booking, and concierge activity to evaluate and improve recommendations. Message text and sensitive document fields are never collected for analytics. You can withdraw consent here; data collected without consent is excluded from model datasets.
+            </p>
+            <label className="flex items-center gap-3 text-sm text-white">
+              <input
+                type="checkbox"
+                checked={analyticsConsent}
+                onChange={(event) => setAnalyticsConsent(event.target.checked)}
+                className="accent-[#D4AF37] w-4 h-4"
+              />
+              Allow use of my product activity for analytics and model evaluation
+            </label>
+            {consentError && <p role="alert" className="mt-4 text-xs text-red-400">{consentError}</p>}
+            <button
+              onClick={handleSaveConsent}
+              disabled={savingConsent}
+              className="mt-5 py-3 px-6 rounded-xl border border-white/10 bg-white/5 text-white font-medium hover:bg-white/10 transition-colors text-sm flex items-center gap-2 disabled:opacity-50"
+            >
+              {savingConsent && <Loader2 className="w-4 h-4 animate-spin" />}
+              Save analytics choice
             </button>
           </div>
 

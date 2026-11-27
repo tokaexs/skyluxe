@@ -3,6 +3,7 @@ const router = express.Router();
 const PrivateJet = require('../models/PrivateJet');
 const CharterRequest = require('../models/CharterRequest');
 const requireAuth = require('../middleware/requireAuth');
+const optionalAuth = require('../middleware/optionalAuth');
 
 router.get('/', async (req, res) => {
   try {
@@ -13,7 +14,7 @@ router.get('/', async (req, res) => {
   }
 });
 
-router.get('/:id', async (req, res) => {
+router.get('/:id', optionalAuth, async (req, res) => {
   try {
     const jet = await PrivateJet.findById(req.params.id);
     if (!jet) return res.status(404).json({ error: 'Jet not found' });
@@ -46,7 +47,13 @@ router.post('/charter', requireAuth, async (req, res) => {
     await request.save();
     
     const { trackEvent } = require('../lib/analytics');
-    await trackEvent(req, 'charter_request', { jetId, departure, arrival, passengers, paymentMethod });
+    await trackEvent(req, 'charter_request', {
+      requestId: String(request._id),
+      aircraftId: String(jetId),
+      origin: departure,
+      destination: arrival,
+      passengers
+    });
     
     res.status(201).json({
       requestId: request._id,

@@ -20,6 +20,12 @@ const conversationSchema = new mongoose.Schema({
       type: String, // e.g. "itinerary", "approval", or undefined
       required: false
     },
+    // Payload for the widget. For widget === 'approval':
+    // { action, payload, status: pending|processing|approved|rejected|failed, result }
+    widgetData: {
+      type: mongoose.Schema.Types.Mixed,
+      required: false
+    },
     createdAt: {
       type: Date,
       default: Date.now

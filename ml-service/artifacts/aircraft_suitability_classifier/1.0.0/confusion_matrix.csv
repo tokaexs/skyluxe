@@ -1,0 +1,4 @@
+actual\predicted,suitable,conditionally_suitable,unsuitable
+suitable,493,7,0
+conditionally_suitable,1,499,0
+unsuitable,0,0,500

@@ -4,11 +4,34 @@ const { body, validationResult } = require('express-validator');
 const Flight = require('../models/Flight');
 const Booking = require('../models/Booking');
 const requireAuth = require('../middleware/requireAuth');
+const optionalAuth = require('../middleware/optionalAuth');
 const { searchSerpApiFlights } = require('../lib/serpApiFlights');
 const ARIS = require('../models/ARIS');
+const agentRegistry = require('../agents/registry');
+const { validateArgs } = require('../agents/core/toolRegistry');
+
+// Structured search-page access to the same recommendation tool used by chat.
+// The JWT supplies user identity; request JSON can never choose another user.
+router.post('/recommendations', requireAuth, async (req, res) => {
+  try {
+    const tool = agentRegistry.get('recommend_commercial_flights');
+    const args = validateArgs(tool.parameters, req.body);
+    const result = await tool.run(args, {
+      userId: String(req.user._id || req.user.id),
+      role: req.user.role
+    });
+    res.set('Cache-Control', 'no-store');
+    return res.json(result);
+  } catch (error) {
+    if (error.isValidation) return res.status(400).json({ message: error.message });
+    console.error('Commercial flight recommendation failed:', error?.name || 'Error');
+    return res.status(503).json({ message: 'Flight recommendations are temporarily unavailable.' });
+  }
+});
 
 // Search flights
 router.post('/search',
+  optionalAuth,
   [
     body('from').notEmpty().withMessage('Departure city is required'),
     body('to').notEmpty().withMessage('Arrival city is required'),
@@ -25,27 +48,25 @@ router.post('/search',
 
       const { from, to, date, passengers, class: cabinClass, type } = req.body;
 
-      // Log search for AI analytics
+      // Retain detailed search history only after explicit analytics consent.
       try {
-        let userId = null;
-        const authHeader = req.headers.authorization || req.header('Authorization');
-        if (authHeader && authHeader.startsWith('Bearer ')) {
-          const token = authHeader.replace('Bearer ', '');
-          const decoded = require('jsonwebtoken').decode(token);
-          if (decoded && decoded.userId) {
-            userId = decoded.userId;
-          }
+        if (req.user?.privacy?.analyticsConsent === true) {
+          await new ARIS.FlightSearch({
+            from,
+            to,
+            cabinClass: cabinClass || 'economy',
+            passengers: passengers || 1,
+            userId: req.user._id
+          }).save();
         }
-        await new ARIS.FlightSearch({
-          from,
-          to,
-          cabinClass: cabinClass || 'economy',
-          passengers: passengers || 1,
-          userId
-        }).save();
 
         const { trackEvent } = require('../lib/analytics');
-        await trackEvent(req, 'search_flights', { from, to, class: cabinClass || 'economy', passengers: passengers || 1 });
+        void trackEvent(req, 'search_flights', {
+          origin: from,
+          destination: to,
+          class: cabinClass || 'economy',
+          passengers: passengers || 1
+        });
       } catch (err) {
         console.warn('Failed to log flight search event:', err.message);
       }
@@ -61,24 +82,20 @@ router.post('/search',
       }
 
       // Find flights matching the criteria from database
-      const fromRegex = new RegExp(from.replace(/[()]/g, ''), 'i');
-      const toRegex = new RegExp(to.replace(/[()]/g, ''), 'i');
+      const escapeRegex = value => value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+      const fromRegex = new RegExp(`^${escapeRegex(from)}$`, 'i');
+      const toRegex = new RegExp(`^${escapeRegex(to)}$`, 'i');
+      const departureStart = new Date(`${date}T00:00:00.000Z`);
+      const departureEnd = new Date(departureStart);
+      departureEnd.setUTCDate(departureEnd.getUTCDate() + 1);
 
-      let flights = await Flight.find({
-        $or: [
-          { 'departure.city': fromRegex },
-          { 'departure.airport': from.toUpperCase() }
-        ],
-        $or: [
-          { 'arrival.city': toRegex },
-          { 'arrival.airport': to.toUpperCase() }
+      const flights = await Flight.find({
+        $and: [
+          { $or: [{ 'departure.city': fromRegex }, { 'departure.airport': from.toUpperCase() }] },
+          { $or: [{ 'arrival.city': toRegex }, { 'arrival.airport': to.toUpperCase() }] },
+          { 'departure.time': { $gte: departureStart, $lt: departureEnd } }
         ]
       }).populate('airline');
-
-      // If no exact origin/destination match, return top scheduled partner flights
-      if (!flights || flights.length === 0) {
-        flights = await Flight.find({}).populate('airline').limit(12);
-      }
 
       return res.json(flights);
     } catch (error) {
@@ -232,4 +249,4 @@ router.post('/bookings/:id/cancel', requireAuth, async (req, res) => {
   }
 });
 
-module.exports = router; 
+module.exports = router;

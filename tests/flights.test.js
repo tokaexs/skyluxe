@@ -5,6 +5,8 @@ const Flight = require('../src/models/Flight');
 const User = require('../src/models/User');
 const Airline = require('../src/models/Airline');
 
+jest.mock('../lib/serpApiFlights', () => ({ searchSerpApiFlights: jest.fn().mockResolvedValue([]) }));
+
 
 describe('Flight Routes', () => {
   let testUser;
@@ -123,6 +125,25 @@ describe('Flight Routes', () => {
     });
   });
 
+  describe('POST /api/flights/recommendations', () => {
+    it('requires a signed-in member before using their booking history', async () => {
+      await request(app)
+        .post('/api/flights/recommendations')
+        .send({ origin: 'Mumbai', destination: 'Delhi' })
+        .expect(401);
+    });
+
+    it('validates recommendation inputs and returns a safe empty result for past dates', async () => {
+      const res = await request(app)
+        .post('/api/flights/recommendations')
+        .set('Authorization', `Bearer ${token}`)
+        .send({ origin: 'Mumbai', destination: 'Delhi', departureDate: '2024-04-01' })
+        .expect(200);
+      expect(res.body.count).toBe(0);
+      expect(res.body.note).toMatch(/past/i);
+    });
+  });
+
   describe('GET /api/flights/:id', () => {
     it('should get flight details by ID', async () => {
       const res = await request(app)
@@ -204,4 +225,4 @@ describe('Flight Routes', () => {
       expect(res.body).toHaveProperty('error');
     });
   });
-}); 
+});

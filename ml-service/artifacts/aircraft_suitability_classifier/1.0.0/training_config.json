@@ -1,0 +1,45 @@
+{
+  "candidates": {
+    "hist_gradient_boosting": {
+      "classifier__l2_regularization": [
+        0.0
+      ],
+      "classifier__max_iter": [
+        80,
+        120
+      ],
+      "classifier__max_leaf_nodes": [
+        15
+      ]
+    },
+    "logistic_regression": {
+      "classifier__C": [
+        0.5,
+        2.0
+      ]
+    },
+    "random_forest": {
+      "classifier__max_depth": [
+        null,
+        14
+      ],
+      "classifier__min_samples_leaf": [
+        1
+      ]
+    }
+  },
+  "cross_validation": {
+    "scoring": "macro_f1",
+    "shuffle": true,
+    "splits": 3,
+    "type": "StratifiedKFold"
+  },
+  "dataset_path": "/Users/exs/Desktop/UDAAN BHARO/ml-service/data/synthetic/aircraft_suitability_synthetic_v1.csv",
+  "seed": 42017,
+  "selected_candidate": "random_forest",
+  "split": {
+    "test": 0.15,
+    "train": 0.7,
+    "validation": 0.15
+  }
+}

@@ -284,6 +284,7 @@ function generateDynamicSchedule(fromRaw: string, toRaw: string, dateStr: string
 
     return {
       _id: `${flightNumber}-${originCode}-${destCode}-${dateStr}`,
+      searchSource: "generated_demo",
       flightNumber,
       airline: {
         _id: `airline-${airlineKey.toLowerCase()}`,

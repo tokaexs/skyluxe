@@ -20,7 +20,7 @@ describe('Telemetry & Instrumentation Tests', () => {
     await mongoose.connection.close();
   });
 
-  it('should log register and login events during user auth flows', async () => {
+  it('records auth event types without retaining email or unverified user attribution', async () => {
     // 1. Register a new user
     const regRes = await request(app)
       .post('/api/auth/register')
@@ -37,8 +37,9 @@ describe('Telemetry & Instrumentation Tests', () => {
     // Verify 'register' event is created
     const registerEvent = await AnalyticsEvent.findOne({ eventType: 'register' });
     expect(registerEvent).toBeTruthy();
-    expect(registerEvent.userId.toString()).toBe(regRes.body.user.id.toString());
-    expect(registerEvent.metadata.email).toBe('telemetry.test@example.com');
+    expect(registerEvent.userId).toBeUndefined();
+    expect(registerEvent.metadata.email).toBeUndefined();
+    expect(registerEvent.trainingEligible).toBe(false);
 
     // 2. Login the user
     const loginRes = await request(app)
@@ -53,11 +54,12 @@ describe('Telemetry & Instrumentation Tests', () => {
     // Verify 'login' event is created
     const loginEvent = await AnalyticsEvent.findOne({ eventType: 'login' });
     expect(loginEvent).toBeTruthy();
-    expect(loginEvent.userId.toString()).toBe(regRes.body.user.id.toString());
-    expect(loginEvent.metadata.email).toBe('telemetry.test@example.com');
+    expect(loginEvent.userId).toBeUndefined();
+    expect(loginEvent.metadata.email).toBeUndefined();
+    expect(loginEvent.trainingEligible).toBe(false);
   });
 
-  it('should log search_flights events during flight searches', async () => {
+  it('records flight search category without retaining unconsented search details', async () => {
     const searchRes = await request(app)
       .post('/api/flights/search')
       .send({
@@ -73,9 +75,8 @@ describe('Telemetry & Instrumentation Tests', () => {
     // Verify 'search_flights' event is created
     const searchEvent = await AnalyticsEvent.findOne({ eventType: 'search_flights' });
     expect(searchEvent).toBeTruthy();
-    expect(searchEvent.metadata.from).toBe('BOM');
-    expect(searchEvent.metadata.to).toBe('DWC');
-    expect(searchEvent.metadata.class).toBe('business');
-    expect(searchEvent.metadata.passengers).toBe(2);
+    expect(searchEvent.eventCategory).toBe('flight_search');
+    expect(searchEvent.eventProperties).toEqual({});
+    expect(searchEvent.trainingEligible).toBe(false);
   });
 });

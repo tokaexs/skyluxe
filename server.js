@@ -61,6 +61,9 @@ const bookingsRouter = require('./routes/bookings');
 const jetsRouter = require('./routes/jets');
 const notificationsRouter = require('./routes/notifications');
 const usersRouter = require('./routes/users');
+const analyticsRouter = require('./routes/analytics');
+const mlRouter = require('./routes/ml');
+const knowledgeRouter = require('./routes/knowledge');
 
 app.use('/api/auth', authRouter);
 app.use('/api/v1/auth', authRouter);
@@ -94,6 +97,15 @@ app.use('/api/v1/notifications', notificationsRouter);
 app.use('/api/users', usersRouter);
 app.use('/api/v1/users', usersRouter);
 
+app.use('/api/analytics', analyticsRouter);
+app.use('/api/v1/analytics', analyticsRouter);
+
+app.use('/api/ml', mlRouter);
+app.use('/api/v1/ml', mlRouter);
+
+app.use('/api/knowledge', knowledgeRouter);
+app.use('/api/v1/knowledge', knowledgeRouter);
+
 const paymentsRouter = require('./routes/payments');
 const invoicesRouter = require('./routes/invoices');
 const adminRouter = require('./routes/admin');
@@ -118,6 +130,10 @@ app.use('/api/v1/admin/airlines', adminAirlinesRouter);
 const arisRouter = require('./routes/aris');
 app.use('/api/aris', arisRouter);
 app.use('/api/v1/aris', arisRouter);
+
+const aiRouter = require('./routes/ai');
+app.use('/api/ai', aiRouter);
+app.use('/api/v1/ai', aiRouter);
 
 const dashboardRouter = require('./routes/dashboard');
 app.use('/api/dashboard', dashboardRouter);

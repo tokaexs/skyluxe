@@ -10,8 +10,10 @@ const Booking = require('../models/Booking');
 const Payment = require('../models/Payment');
 const Invoice = require('../models/Invoice');
 const Notification = require('../models/Notification');
+const requireAuth = require('../middleware/requireAuth');
 const { generateInvoicePDF } = require('../lib/invoiceGenerator');
 const { sendBookingConfirmationEmail, sendPaymentSuccessEmail, sendMembershipActivationEmail } = require('../lib/emailService');
+const { trackEvent } = require('../lib/analytics');
 
 // Initialize Razorpay SDK
 const razorpay = new Razorpay({
@@ -20,12 +22,13 @@ const razorpay = new Razorpay({
 });
 
 // 1. Create a Razorpay Payment Order
-router.post('/create-order', async (req, res) => {
+router.post('/create-order', requireAuth, async (req, res) => {
   try {
-    const { amount, type, itemId, userId } = req.body;
+    const { amount, type, itemId } = req.body;
+    const userId = String(req.user._id);
 
-    if (!amount || !type || !userId) {
-      return res.status(400).json({ message: 'Amount, payment type, and User ID are required' });
+    if (!amount || !type) {
+      return res.status(400).json({ message: 'Amount and payment type are required' });
     }
 
     // Convert USD to INR paise (1 USD = 83 INR, 1 INR = 100 paise)
@@ -78,6 +81,13 @@ router.post('/create-order', async (req, res) => {
     });
     await payment.save();
 
+    if (mappedType === 'flight' || mappedType === 'charter') {
+      await trackEvent(req, 'booking_initiated', {
+        paymentId: String(payment._id),
+        serviceType: mappedType
+      });
+    }
+
     res.json({
       orderId: order.id,
       amount: order.amount,
@@ -91,7 +101,7 @@ router.post('/create-order', async (req, res) => {
 });
 
 // 2. Verify Razorpay Payment Signature
-router.post('/verify', async (req, res) => {
+router.post('/verify', requireAuth, async (req, res) => {
   try {
     const {
       razorpay_order_id,
@@ -105,7 +115,7 @@ router.post('/verify', async (req, res) => {
     }
 
     // Find the pending payment log
-    const payment = await Payment.findOne({ orderId: razorpay_order_id });
+    const payment = await Payment.findOne({ orderId: razorpay_order_id, user: req.user._id });
     if (!payment) {
       return res.status(404).json({ message: 'Payment transaction record not found' });
     }
@@ -127,6 +137,7 @@ router.post('/verify', async (req, res) => {
     if (!isSignatureValid && !isSandboxBypass) {
       payment.status = 'Failed';
       await payment.save();
+      await trackEvent(req, 'payment_failed', { paymentId: String(payment._id), serviceType: payment.type });
       return res.status(400).json({ message: 'Invalid payment signature. Transaction rejected.' });
     }
 
@@ -141,6 +152,7 @@ router.post('/verify', async (req, res) => {
     if (!user) {
       return res.status(404).json({ message: 'User not found' });
     }
+    req.user = user;
 
     let bookingId = null;
     let detailsString = '';
@@ -167,6 +179,7 @@ router.post('/verify', async (req, res) => {
 
     } else if (payment.type === 'membership') {
       const tier = (bookingDetails?.itemId || 'executive').toLowerCase();
+      const previousMembership = user.membership || 'none';
       user.membership = tier;
       user.membershipExpiry = new Date(Date.now() + 365 * 24 * 60 * 60 * 1000);
 
@@ -188,7 +201,9 @@ router.post('/verify', async (req, res) => {
       await user.save();
       req.user = user;
       const { trackEvent } = require('../lib/analytics');
-      await trackEvent(req, 'membership_purchase', { planId: tier, price: payment.amount });
+      await trackEvent(req, previousMembership === 'none' ? 'membership_purchased' : 'membership_upgraded', {
+        membershipTier: tier
+      });
       detailsString = `SkyLuxe ${tier.toUpperCase()} Membership activated`;
       await sendMembershipActivationEmail(user.email, user.firstName, tier, payment.amount);
 
@@ -233,7 +248,12 @@ router.post('/verify', async (req, res) => {
       bookingId = booking._id;
       req.user = user;
       const { trackEvent } = require('../lib/analytics');
-      await trackEvent(req, 'book_flight', { flightId: flight ? flight._id : null, totalPrice: payment.amount, class: bookingDetails?.class || 'business' });
+      await trackEvent(req, 'booking_completed', {
+        bookingId: String(booking._id),
+        flightId: flight ? String(flight._id) : undefined,
+        serviceType: 'commercial',
+        class: bookingDetails?.class || 'business'
+      });
 
       // Credit SkyCoins points (10% of price)
       const pointsAwarded = Math.max(500, Math.floor(payment.amount * 0.1));
@@ -302,7 +322,11 @@ router.post('/verify', async (req, res) => {
       bookingId = booking._id;
       req.user = user;
       const { trackEvent } = require('../lib/analytics');
-      await trackEvent(req, 'charter_request', { jetId: jet ? jet._id : null, departure: bookingDetails?.from || 'BOM', arrival: bookingDetails?.to || 'DWC' });
+      await trackEvent(req, 'booking_completed', {
+        bookingId: String(booking._id),
+        aircraftId: jet ? String(jet._id) : undefined,
+        serviceType: 'charter'
+      });
 
       // Credit SkyCoins points (10% of price)
       const pointsAwarded = Math.max(2000, Math.floor(payment.amount * 0.1));
@@ -312,6 +336,12 @@ router.post('/verify', async (req, res) => {
       detailsString = `Private Jet Charter booking ${booking.bookingReference}`;
       await sendBookingConfirmationEmail(user.email, user.firstName, booking.bookingReference, booking.legs[0].from, booking.legs[0].to, payment.amount);
     }
+
+    await trackEvent(req, 'payment_completed', {
+      paymentId: String(payment._id),
+      bookingId: bookingId ? String(bookingId) : undefined,
+      serviceType: payment.type
+    });
 
     // 3. Generate dynamic Tax Invoice
     const taxAmount = Number((payment.amount * 0.18).toFixed(2)); // 18% standard VAT/Tax
@@ -382,6 +412,8 @@ router.post('/webhook', async (req, res) => {
         payment.status = 'Completed';
         payment.paymentId = paymentPayload.id;
         await payment.save();
+        req.user = await User.findById(payment.user);
+        await trackEvent(req, 'payment_completed', { paymentId: String(payment._id), serviceType: payment.type });
         console.log(`Async captured logged for order: ${orderId}`);
       }
     } else if (event === 'payment.failed') {
@@ -392,6 +424,8 @@ router.post('/webhook', async (req, res) => {
       if (payment) {
         payment.status = 'Failed';
         await payment.save();
+        req.user = await User.findById(payment.user);
+        await trackEvent(req, 'payment_failed', { paymentId: String(payment._id), serviceType: payment.type });
       }
     }
 

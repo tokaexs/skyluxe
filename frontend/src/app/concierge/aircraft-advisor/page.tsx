@@ -1,15 +1,18 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import { 
   Plane, Users, Navigation, DollarSign, Sparkles, 
   ShieldCheck, Zap, ArrowRight, ArrowLeft, RefreshCw, BarChart2 
 } from "lucide-react";
 import Link from "next/link";
+import { getAuthToken } from "@/lib/api";
+import { trackProductEvent } from "@/lib/productEvents";
 
 interface JetSpec {
   id: string;
+  slug: string;
   name: string;
   class: string;
   passengers: number;
@@ -19,82 +22,22 @@ interface JetSpec {
   description: string;
   img: string;
   matchScore: number;
+  reasons: string[];
+  recommendationId?: string;
 }
 
-const aircraftDatabase: Record<string, JetSpec> = {
-  "gulfstream-g700": {
-    id: "gulfstream-g700",
-    name: "Gulfstream G700",
-    class: "Ultra Long Range",
-    passengers: 19,
-    range: "7,500 nm",
-    speed: "Mach 0.925",
-    hourlyRate: 14000,
-    description: "The peak of executive long-haul aviation, featuring an spacious cabin, advanced wings, and state-of-the-art air purification systems.",
-    img: "https://images.unsplash.com/photo-1540962351504-03099e0a754b?q=80&w=800",
-    matchScore: 98
-  },
-  "global-7500": {
-    id: "global-7500",
-    name: "Bombardier Global 7500",
-    class: "Ultra Long Range",
-    passengers: 19,
-    range: "7,700 nm",
-    speed: "Mach 0.925",
-    hourlyRate: 15000,
-    description: "The largest and longest-range business jet. Features four distinct living zones, a full kitchen, and crew suites.",
-    img: "https://images.unsplash.com/photo-1570129477492-45c003edd2be?q=80&w=800",
-    matchScore: 95
-  },
-  "falcon-8x": {
-    id: "falcon-8x",
-    name: "Dassault Falcon 8X",
-    class: "Heavy Jet",
-    passengers: 14,
-    range: "6,450 nm",
-    speed: "Mach 0.90",
-    hourlyRate: 11000,
-    description: "Known for short-field landing capabilities and fuel efficiency. Excellent for landing at restrictive FBO locations.",
-    img: "https://images.unsplash.com/photo-1596401057633-54a8fe8ef647?q=80&w=800",
-    matchScore: 91
-  },
-  "challenger-650": {
-    id: "challenger-650",
-    name: "Bombardier Challenger 650",
-    class: "Super Midsize",
-    passengers: 12,
-    range: "4,000 nm",
-    speed: "Mach 0.85",
-    hourlyRate: 8500,
-    description: "An industry workhorse offering top reliability and a wider cabin for enhanced in-flight meetings.",
-    img: "https://images.unsplash.com/photo-1506012787146-f92b2d7d6d96?q=80&w=800",
-    matchScore: 88
-  },
-  "praetor-600": {
-    id: "praetor-600",
-    name: "Embraer Praetor 600",
-    class: "Super Midsize",
-    passengers: 9,
-    range: "4,018 nm",
-    speed: "Mach 0.83",
-    hourlyRate: 7500,
-    description: "Highly advanced fly-by-wire controls. Ideal for mid-range intercontinental hops with supreme active turbulence reduction.",
-    img: "https://images.unsplash.com/photo-1451187580459-43490279c0fa?q=80&w=800",
-    matchScore: 84
-  },
-  "boeing-bbj": {
-    id: "boeing-bbj",
-    name: "Boeing Business Jet",
-    class: "VIP Airliner",
-    passengers: 25,
-    range: "6,000 nm",
-    speed: "Mach 0.82",
-    hourlyRate: 20000,
-    description: "A commercial airliner converted into a penthouse suite. Includes luxury dining rooms, master bedrooms, and showers.",
-    img: "https://images.unsplash.com/photo-1512453979798-5ea266f8880c?q=80&w=800",
-    matchScore: 92
-  }
-};
+interface SuitabilityResult {
+  aircraftId: string;
+  aircraftName: string;
+  model: string;
+  model_version: string;
+  model_status: string;
+  dataset_type: string;
+  prediction: "suitable" | "conditionally_suitable" | "unsuitable";
+  class_probabilities: Record<string, number>;
+  probability_interpretation: string;
+  limitations: string[];
+}
 
 export default function AircraftAdvisor() {
   const [step, setStep] = useState(1);
@@ -104,36 +47,52 @@ export default function AircraftAdvisor() {
   const [purposeGroup, setPurposeGroup] = useState<string | null>(null);
 
   const [recommendations, setRecommendations] = useState<JetSpec[]>([]);
+  const [recommendationId, setRecommendationId] = useState<string | null>(null);
+  const viewedRecommendationId = useRef<string | null>(null);
+  const [scoringMethod, setScoringMethod] = useState("");
+  const [showExperimentalMl, setShowExperimentalMl] = useState(false);
+  const [mlPassengers, setMlPassengers] = useState("");
+  const [mlRouteRangeKm, setMlRouteRangeKm] = useState("");
+  const [mlHourlyBudget, setMlHourlyBudget] = useState("");
+  const [mlResults, setMlResults] = useState<SuitabilityResult[]>([]);
+  const [isScoringMl, setIsScoringMl] = useState(false);
+  const [mlError, setMlError] = useState("");
 
-  const handleNext = () => {
+  const [isAnalyzing, setIsAnalyzing] = useState(false);
+  const [error, setError] = useState("");
+
+  const handleNext = async () => {
     if (step < 4) {
       setStep(step + 1);
-    } else {
-      // Calculate matches
-      let matches: JetSpec[] = [];
-      
-      if (paxGroup === 19) {
-        matches = [
-          aircraftDatabase["gulfstream-g700"],
-          aircraftDatabase["global-7500"],
-          aircraftDatabase["boeing-bbj"]
-        ];
-      } else if (paxGroup === 12) {
-        matches = [
-          aircraftDatabase["falcon-8x"],
-          aircraftDatabase["challenger-650"],
-          aircraftDatabase["praetor-600"]
-        ];
-      } else {
-        matches = [
-          aircraftDatabase["praetor-600"],
-          aircraftDatabase["challenger-650"],
-          aircraftDatabase["falcon-8x"]
-        ];
-      }
+      return;
+    }
 
-      setRecommendations(matches);
+    setIsAnalyzing(true);
+    setError("");
+    try {
+      const response = await fetch("/api/v1/jets/recommend", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          ...(getAuthToken() ? { Authorization: `Bearer ${getAuthToken()}` } : {}),
+        },
+        body: JSON.stringify({
+          passengers: paxGroup === 4 ? 1 : paxGroup === 12 ? 5 : 13,
+          range: rangeGroup,
+          budget: budgetGroup,
+          purpose: purposeGroup,
+        }),
+      });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.message || "Could not analyze the fleet.");
+      setRecommendations(data.recommendations || []);
+      setRecommendationId(data.recommendationId || null);
+      setScoringMethod(data.scoringMethod || "Recommendations are ranked from the current fleet specifications.");
       setStep(5);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Recommendation service is unavailable.");
+    } finally {
+      setIsAnalyzing(false);
     }
   };
 
@@ -150,7 +109,76 @@ export default function AircraftAdvisor() {
     setBudgetGroup(null);
     setPurposeGroup(null);
     setRecommendations([]);
+    setRecommendationId(null);
+    setScoringMethod("");
+    setShowExperimentalMl(false);
+    setMlPassengers("");
+    setMlRouteRangeKm("");
+    setMlHourlyBudget("");
+    setMlResults([]);
+    setMlError("");
+    setError("");
   };
+
+  const runExperimentalPredictions = async () => {
+    const passengers = Number(mlPassengers);
+    const requiredRangeKm = Number(mlRouteRangeKm);
+    const maxHourlyBudgetUsd = mlHourlyBudget.trim() ? Number(mlHourlyBudget) : undefined;
+    if (!Number.isInteger(passengers) || passengers < 1 || passengers > 100 || !Number.isFinite(requiredRangeKm) || requiredRangeKm <= 0
+      || (maxHourlyBudgetUsd !== undefined && (!Number.isFinite(maxHourlyBudgetUsd) || maxHourlyBudgetUsd <= 0))) {
+      setMlError("Enter the exact passenger count and route distance. Hourly budget is optional.");
+      return;
+    }
+    if (!recommendations.length) {
+      setMlError("Adjust the baseline requirements first so the model has actual fleet aircraft to evaluate.");
+      return;
+    }
+
+    setIsScoringMl(true);
+    setMlError("");
+    setMlResults([]);
+    try {
+      const token = getAuthToken();
+      const responseRows = await Promise.all(recommendations.map(async (jet) => {
+        const response = await fetch("/api/v1/jets/suitability/predict", {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            ...(token ? { Authorization: `Bearer ${token}` } : {}),
+          },
+          body: JSON.stringify({
+            aircraftId: jet.id,
+            passengers,
+            requiredRangeKm,
+            ...(maxHourlyBudgetUsd === undefined ? {} : { maxHourlyBudgetUsd }),
+            missionType: purposeGroup === "corp" ? "corporate" : purposeGroup === "leisure" ? "leisure" : "diplomatic",
+          }),
+          cache: "no-store",
+        });
+        const data = await response.json().catch(() => null);
+        if (!response.ok) throw new Error(data?.message || "The experimental model is unavailable.");
+        return data as SuitabilityResult;
+      }));
+      setMlResults(responseRows);
+    } catch (err) {
+      setMlError(err instanceof Error ? err.message : "The experimental model is unavailable. Your baseline recommendations are unchanged.");
+    } finally {
+      setIsScoringMl(false);
+    }
+  };
+
+  useEffect(() => {
+    if (step !== 5 || !recommendationId || recommendations.length === 0 || viewedRecommendationId.current === recommendationId) return;
+    viewedRecommendationId.current = recommendationId;
+    void trackProductEvent({
+      eventType: "aircraft_recommendation_viewed",
+      eventId: `${recommendationId}:viewed`,
+      eventProperties: {
+        recommendationId,
+        aircraftIds: recommendations.map((jet) => jet.id),
+      },
+    });
+  }, [step, recommendationId, recommendations]);
 
   return (
     <div className="p-8 space-y-8 pb-20">
@@ -297,6 +325,12 @@ export default function AircraftAdvisor() {
                 )}
               </div>
 
+              {error && (
+                <div role="status" className="mt-5 rounded-xl border border-gold/20 bg-gold/5 px-4 py-3 text-center text-sm text-platinum/70">
+                  <p>Recommendations could not be loaded just now. Your selections are still here; please try again.</p>
+                </div>
+              )}
+
               {/* Navigation Controls */}
               <div className="mt-12 pt-6 border-t border-white/5 flex justify-between items-center">
                 <button
@@ -309,7 +343,7 @@ export default function AircraftAdvisor() {
 
                 <button
                   onClick={handleNext}
-                  disabled={
+                  disabled={isAnalyzing ||
                     (step === 1 && !paxGroup) ||
                     (step === 2 && !rangeGroup) ||
                     (step === 3 && !budgetGroup) ||
@@ -317,7 +351,7 @@ export default function AircraftAdvisor() {
                   }
                   className="px-6 py-2.5 rounded-xl bg-gold text-onyx font-bold hover:bg-gold-light transition-colors text-xs flex items-center gap-1.5 disabled:opacity-50 disabled:pointer-events-none"
                 >
-                  {step === 4 ? "Analyze Profile" : "Continue"} <ArrowRight className="w-4 h-4" />
+                  {isAnalyzing ? "Analyzing..." : step === 4 ? "Analyze Profile" : "Continue"} <ArrowRight className="w-4 h-4" />
                 </button>
               </div>
             </motion.div>
@@ -328,7 +362,24 @@ export default function AircraftAdvisor() {
               animate={{ opacity: 1, scale: 1 }}
               className="space-y-8"
             >
+              {scoringMethod && (
+                <p className="rounded-xl border border-white/10 bg-onyx/60 px-5 py-3 text-xs text-platinum/50">
+                  {scoringMethod} Aircraft availability is not confirmed by this result.
+                </p>
+              )}
               {/* Primary Recommended Jet */}
+              {recommendations.length === 0 ? (
+                <div className="glass-panel p-10 rounded-3xl border border-white/10 bg-onyx text-center">
+                  <h3 className="text-xl font-serif text-white mb-2">Let’s find the closest fit</h3>
+                  <p className="text-sm text-platinum/60 mb-6">No fleet aircraft matched every selected requirement. Nothing is wrong with your request; choose a trade-off and we’ll search again.</p>
+                  <div className="flex flex-wrap justify-center gap-3">
+                    <button onClick={() => setStep(3)} className="px-5 py-3 rounded-xl bg-gold text-onyx font-bold text-sm">Adjust hourly budget</button>
+                    <button onClick={() => setStep(2)} className="px-5 py-3 rounded-xl border border-white/15 text-white font-medium text-sm hover:border-gold/50">Review distance range</button>
+                    <button onClick={() => setStep(1)} className="px-5 py-3 rounded-xl border border-white/15 text-white font-medium text-sm hover:border-gold/50">Change passenger group</button>
+                  </div>
+                </div>
+              ) : (
+                <>
               {recommendations.length > 0 && (
                 <div className="glass-panel rounded-3xl border border-gold/20 overflow-hidden bg-onyx shadow-[0_0_50px_rgba(212,175,55,0.05)] grid grid-cols-1 md:grid-cols-12">
                   <div className="md:col-span-5 relative min-h-[300px]">
@@ -347,7 +398,7 @@ export default function AircraftAdvisor() {
                           {recommendations[0].class}
                         </span>
                         <div className="flex items-center gap-1.5 text-xs text-green-400 font-mono">
-                          <ShieldCheck className="w-4 h-4" /> {recommendations[0].matchScore}% Match
+                          <ShieldCheck className="w-4 h-4" /> {recommendations[0].matchScore}% Fit
                         </div>
                       </div>
 
@@ -373,9 +424,28 @@ export default function AircraftAdvisor() {
                         </div>
                       </div>
                     </div>
+                    {recommendations[0].reasons?.length > 0 && (
+                      <ul className="mt-5 space-y-2 text-xs text-platinum/60">
+                        {recommendations[0].reasons.map((reason, index) => <li key={index}>• {reason}</li>)}
+                      </ul>
+                    )}
 
                     <div className="mt-8 pt-6 border-t border-white/5 flex gap-4">
-                      <Link href={`/fleet/${recommendations[0].id}`} className="flex-1">
+                      <Link
+                        href={`/fleet/${recommendations[0].slug}`}
+                        className="flex-1"
+                        onClick={() => {
+                          if (!recommendationId) return;
+                          void trackProductEvent({
+                            eventType: "aircraft_recommendation_selected",
+                            eventId: `${recommendationId}:selected:${recommendations[0].id}`,
+                            eventProperties: {
+                              recommendationId,
+                              selectedAircraftId: recommendations[0].id,
+                            },
+                          }, true);
+                        }}
+                      >
                         <button className="w-full py-3.5 rounded-xl bg-gold text-onyx font-bold hover:bg-gold-light transition-colors text-sm flex items-center justify-center gap-1.5 shadow-[0_0_20px_rgba(212,175,55,0.2)]">
                           Configure & Book <ArrowRight className="w-4 h-4" />
                         </button>
@@ -391,11 +461,66 @@ export default function AircraftAdvisor() {
                 </div>
               )}
 
+              </>
+              )}
+
+              <section className="glass-panel p-7 rounded-3xl border border-gold/20 bg-onyx/50">
+                <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-4">
+                  <div>
+                    <h3 className="text-lg font-serif font-bold text-white">Experimental aircraft suitability</h3>
+                    <p className="text-xs text-platinum/50 mt-2">Optional model comparison. Your existing fleet recommendations remain the baseline.</p>
+                  </div>
+                  <button type="button" onClick={() => setShowExperimentalMl((current) => !current)} className="px-4 py-2.5 rounded-xl border border-gold/30 text-gold hover:bg-gold/10 text-xs font-semibold">
+                    {showExperimentalMl ? "Hide prototype" : "Try experimental model"}
+                  </button>
+                </div>
+                {showExperimentalMl && (
+                  <div className="mt-5 space-y-5">
+                    <p className="rounded-xl border border-gold/20 bg-gold/5 px-4 py-3 text-xs leading-relaxed text-platinum/70">
+                      Experimental ML model trained on synthetic aviation data. Predictions are not validated against real charter outcomes. They do not indicate aircraft availability, operator acceptance, flight safety, or a confirmed price.
+                    </p>
+                    <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+                      <label className="text-xs text-platinum/60">Exact passengers
+                        <input value={mlPassengers} onChange={(event) => setMlPassengers(event.target.value)} type="number" min="1" max="100" placeholder="e.g. 8" className="mt-2 w-full rounded-xl border border-white/10 bg-black/30 px-3 py-3 text-white outline-none focus:border-gold/50" />
+                      </label>
+                      <label className="text-xs text-platinum/60">Required route range (km)
+                        <input value={mlRouteRangeKm} onChange={(event) => setMlRouteRangeKm(event.target.value)} type="number" min="1" max="30000" placeholder="e.g. 4500" className="mt-2 w-full rounded-xl border border-white/10 bg-black/30 px-3 py-3 text-white outline-none focus:border-gold/50" />
+                      </label>
+                      <label className="text-xs text-platinum/60">Maximum hourly budget (USD, optional)
+                        <input value={mlHourlyBudget} onChange={(event) => setMlHourlyBudget(event.target.value)} type="number" min="1" max="1000000" placeholder="Optional" className="mt-2 w-full rounded-xl border border-white/10 bg-black/30 px-3 py-3 text-white outline-none focus:border-gold/50" />
+                      </label>
+                    </div>
+                    <button type="button" onClick={() => void runExperimentalPredictions()} disabled={isScoringMl || !recommendations.length} className="px-5 py-3 rounded-xl bg-gold text-onyx font-bold text-sm disabled:opacity-50">
+                      {isScoringMl ? "Evaluating fleet options..." : `Evaluate ${recommendations.length} baseline aircraft`}
+                    </button>
+                    {mlError && <p role="status" className="text-sm text-platinum/70">{mlError}</p>}
+                    {mlResults.length > 0 && (
+                      <div className="space-y-3">
+                        <p className="text-[10px] uppercase tracking-widest text-gold">Synthetic-test prototype outputs - not real-world confidence</p>
+                        {mlResults.map((result) => (
+                          <div key={result.aircraftId} className="rounded-xl border border-white/10 bg-black/20 p-4">
+                            <div className="flex flex-wrap items-center justify-between gap-2">
+                              <span className="font-medium text-white">{result.aircraftName}</span>
+                              <span className="rounded-full border border-gold/20 bg-gold/5 px-3 py-1 text-xs capitalize text-gold">{result.prediction.replaceAll("_", " ")}</span>
+                            </div>
+                            <p className="mt-2 text-[10px] text-platinum/50">Model {result.model_version} · synthetic-data prototype · probability scores are not calibrated to real charter outcomes.</p>
+                            <div className="mt-3 flex flex-wrap gap-x-5 gap-y-1 text-xs text-platinum/70">
+                              {Object.entries(result.class_probabilities).map(([label, score]) => <span key={label} className="capitalize">{label.replaceAll("_", " ")}: {(score * 100).toFixed(1)}%</span>)}
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                )}
+              </section>
+
               {/* Comparison Section */}
               <div className="glass-panel p-8 rounded-3xl border border-white/10 bg-onyx/40">
-                <h3 className="text-lg font-serif font-bold text-white mb-6 flex items-center gap-2">
+                <h3 className="text-lg font-serif font-bold text-white mb-2 flex items-center gap-2">
                   <BarChart2 className="w-5 h-5 text-gold" /> Fleet Matching Grid
                 </h3>
+                <p className="text-xs text-platinum/40 mb-6">Fit scores are compatibility estimates, not booking probabilities. Confirm aircraft availability with a charter specialist.</p>
 
                 <div className="overflow-x-auto">
                   <table className="w-full text-left border-collapse text-sm">
@@ -406,7 +531,7 @@ export default function AircraftAdvisor() {
                         <th className="pb-3">Range</th>
                         <th className="pb-3">Capacity</th>
                         <th className="pb-3">Hourly Rate</th>
-                        <th className="pb-3">Match</th>
+                        <th className="pb-3">Fit score</th>
                         <th className="pb-3"></th>
                       </tr>
                     </thead>
@@ -420,7 +545,17 @@ export default function AircraftAdvisor() {
                           <td className="py-4 text-white font-mono">${jet.hourlyRate.toLocaleString()}/hr</td>
                           <td className="py-4 text-gold font-mono font-medium">{jet.matchScore}%</td>
                           <td className="py-4 text-right">
-                            <Link href={`/fleet/${jet.id}`}>
+                            <Link
+                              href={`/fleet/${jet.slug}`}
+                              onClick={() => {
+                                if (!recommendationId) return;
+                                void trackProductEvent({
+                                  eventType: "aircraft_recommendation_selected",
+                                  eventId: `${recommendationId}:selected:${jet.id}`,
+                                  eventProperties: { recommendationId, selectedAircraftId: jet.id },
+                                }, true);
+                              }}
+                            >
                               <button className="text-xs text-gold hover:text-white transition-colors font-medium flex items-center gap-0.5 ml-auto">
                                 View <ArrowRight className="w-3 h-3 transform group-hover:translate-x-0.5 transition-transform" />
                               </button>

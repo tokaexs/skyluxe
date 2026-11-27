@@ -317,16 +317,11 @@ function AirCorridorsVisualizer() {
 }
 
 // --- TRANSPARENCY BADGE COMPONENT ---
-function ModelTransparencyCard({ modelName, version, lastTrained, window = "Last 90 Days", confidence = 92 }: { modelName: string; version: string; lastTrained?: string; window?: string; confidence?: number }) {
+function ModelTransparencyCard() {
   return (
     <div className="mt-4 flex flex-wrap items-center justify-between gap-4 p-4 bg-white/[0.01] border border-white/5 rounded-2xl text-[10px] font-mono text-platinum/40">
-      <div className="flex flex-wrap gap-x-4 gap-y-1">
-        <span><strong className="text-gold">ML Model:</strong> {modelName}</span>
-        <span><strong>Ver:</strong> {version}</span>
-        <span><strong>Window:</strong> {window}</span>
-        {lastTrained && <span><strong>Trained:</strong> {new Date(lastTrained).toLocaleDateString()}</span>}
-      </div>
-      <span className="text-green-400 font-bold shrink-0">Confidence: {confidence}%</span>
+      <span><strong className="text-gold">ML Model:</strong> No validated model is registered.</span>
+      <span className="text-platinum/50">Current ARIS figures are not model predictions.</span>
     </div>
   );
 }
@@ -348,26 +343,13 @@ export default function ARISConsole() {
   const [operations, setOperations] = useState<any[]>([]);
   const [payments, setPayments] = useState<any>(null);
   const [sufficiency, setSufficiency] = useState<any>(null);
-  const [seeding, setSeeding] = useState(false);
 
   // NLP AI console states
   const [searchQuery, setSearchQuery] = useState("");
   const [submittingQuery, setSubmittingQuery] = useState(false);
   const [aiResponse, setAiResponse] = useState<any | null>(null);
 
-  const seedSyntheticLogs = async () => {
-    setSeeding(true);
-    try {
-      await api.post<any>("/aris/seed-synthetic");
-      alert("High-fidelity database logs generated successfully. ML models trained and fitted.");
-      window.location.reload();
-    } catch (e) {
-      console.error("Failed to seed synthetic data:", e);
-      alert("Error seeding data.");
-    } finally {
-      setSeeding(false);
-    }
-  };
+
 
   useEffect(() => {
     const fetchArisData = async () => {
@@ -417,16 +399,7 @@ export default function ARISConsole() {
     }
   };
 
-  const trainModels = async () => {
-    try {
-      await api.post<any>("/aris/train-models");
-      alert("Model retraining pipeline initiated. Accuracy updates generated.");
-      // Reload page metrics
-      window.location.reload();
-    } catch (e) {
-      console.error("Failed to trigger model training:", e);
-    }
-  };
+
 
   // Pre-filled template questions
   const queryTemplates = [
@@ -502,21 +475,11 @@ export default function ARISConsole() {
               </div>
             </div>
             
-            <div className="pt-2 border-t border-white/5 flex justify-between items-center text-[10px] font-mono">
-              <span className="text-platinum/50">Expected Accuracy (Full Dataset):</span>
-              <span className="text-green-400 font-bold">{sufficiency.expectedAccuracy}%</span>
-            </div>
+            <p className="pt-3 border-t border-white/5 text-[10px] text-platinum/50">
+              These are record counts only; they do not establish training readiness or model accuracy.
+            </p>
           </div>
 
-          <div className="flex flex-col sm:flex-row gap-4 justify-center pt-2">
-            <button
-              onClick={seedSyntheticLogs}
-              disabled={seeding}
-              className="px-6 py-3 rounded-xl bg-gold hover:bg-gold-light text-onyx font-bold text-xs font-mono tracking-wider transition-all cursor-pointer shadow-[0_0_15px_rgba(212,175,55,0.2)]"
-            >
-              {seeding ? "Generating logs..." : "Seed Platform Logs & Retrain"}
-            </button>
-          </div>
         </div>
       </div>
     );
@@ -534,12 +497,9 @@ export default function ARISConsole() {
           <p className="text-platinum/50 text-xs font-light mt-1">Enterprise-grade decision matrix displaying real-time load models, fare elasticities, and fleet allocation vectors.</p>
         </div>
 
-        <button 
-          onClick={trainModels}
-          className="px-5 py-2.5 rounded-xl border border-gold/40 bg-gold/5 hover:bg-gold text-gold hover:text-onyx text-xs font-mono tracking-wider font-semibold transition-all duration-300 flex items-center gap-2 cursor-pointer shadow-[0_0_15px_rgba(212,175,55,0.1)] hover:shadow-[0_0_20px_rgba(212,175,55,0.3)]"
-        >
-          <Database className="w-3.5 h-3.5" /> Retrain ML Models
-        </button>
+        <span className="px-4 py-2 rounded-xl border border-white/10 text-platinum/50 text-xs font-mono">
+          ML models: not trained
+        </span>
       </div>
 
       {/* Dynamic Role Switcher Bar */}
@@ -583,38 +543,28 @@ export default function ARISConsole() {
             <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
               {/* Metrics */}
               <div className="glass-panel p-6 rounded-3xl border border-white/10 flex flex-col justify-between h-40">
-                <span className="text-[10px] text-platinum/50 uppercase tracking-widest font-mono">Real-Time Platform Revenue</span>
-                <h2 className="text-3xl font-bold text-white tracking-tight mt-2">{formatAmount(metrics?.summary?.totalRevenue || 1850000)}</h2>
-                <div className="flex items-center gap-1.5 text-green-400 text-xs font-mono mt-2">
-                  <TrendingUp className="w-3.5 h-3.5" /> +12% Growth vs Last Quarter
-                </div>
+                <span className="text-[10px] text-platinum/50 uppercase tracking-widest font-mono">Recorded payment total</span>
+                <h2 className="text-3xl font-bold text-white tracking-tight mt-2">{formatAmount(metrics?.summary?.totalRevenue ?? 0)}</h2>
+                <span className="text-[10px] text-platinum/40 font-mono mt-2">All recorded completed payments; no trend forecast.</span>
               </div>
               <div className="glass-panel p-6 rounded-3xl border border-white/10 flex flex-col justify-between h-40">
                 <span className="text-[10px] text-platinum/50 uppercase tracking-widest font-mono">Billed Booking Manifests</span>
-                <h2 className="text-3xl font-bold text-white tracking-tight mt-2">{metrics?.summary?.totalBookings || 48}</h2>
-                <span className="text-[10px] text-platinum/40 font-mono mt-2">Checked in via FBO Gates</span>
+                <h2 className="text-3xl font-bold text-white tracking-tight mt-2">{metrics?.summary?.totalBookings ?? 0}</h2>
+                <span className="text-[10px] text-platinum/40 font-mono mt-2">Recorded booking count</span>
               </div>
               <div className="glass-panel p-6 rounded-3xl border border-white/10 flex flex-col justify-between h-40">
                 <span className="text-[10px] text-platinum/50 uppercase tracking-widest font-mono">Razorpay Gateway success</span>
-                <h2 className="text-3xl font-bold text-white tracking-tight mt-2">{payments?.successRate || 95}%</h2>
-                <span className="text-[10px] text-platinum/40 font-mono mt-2">Sovereign settlement channels secure</span>
+                <h2 className="text-3xl font-bold text-white tracking-tight mt-2">{payments?.successRate == null ? "—" : `${payments.successRate}%`}</h2>
+                <span className="text-[10px] text-platinum/40 font-mono mt-2">No completed transaction rate when payment records are absent</span>
               </div>
 
               {/* CEO Analytics Panel */}
               <div className="md:col-span-2 space-y-6">
                 <LineChartSVG 
-                  labels={['June', 'July', 'August', 'September']} 
-                  datasets={[
-                    { label: 'Projected Total Revenue ($M)', data: [5.2, 5.8, 6.4, 6.1], borderColor: '#D4AF37' },
-                    { label: 'Expected Growth Rate (%)', data: [12, 11, 10, 13], borderColor: '#E5E4E2' }
-                  ]}
+                  labels={['Flight', 'Charter', 'Membership']}
+                  datasets={[{ label: 'Recorded payment totals', data: [metrics?.summary?.revenues?.flight || 0, metrics?.summary?.revenues?.charter || 0, metrics?.summary?.revenues?.membership || 0], borderColor: '#D4AF37' }]}
                 />
-                <ModelTransparencyCard 
-                  modelName="RidgeDemandRegressor" 
-                  version="v2.1.0" 
-                  lastTrained={metrics?.metrics?.find((m: any) => m.modelName === 'RidgeDemandRegressor')?.lastTrained} 
-                  confidence={94} 
-                />
+                <ModelTransparencyCard />
               </div>
 
               {/* CEO Alerts Column */}
@@ -629,19 +579,19 @@ export default function ARISConsole() {
             <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
               {/* Metrics */}
               <div className="glass-panel p-6 rounded-3xl border border-white/10 flex flex-col justify-between h-40">
-                <span className="text-[10px] text-platinum/50 uppercase tracking-widest font-mono">Average Fleet idle hours</span>
-                <h2 className="text-3xl font-bold text-white tracking-tight mt-2">400 hrs/mo</h2>
-                <span className="text-[10px] text-platinum/40 font-mono">Gulfstream, BBJ & Bombardier status</span>
+                <span className="text-[10px] text-platinum/50 uppercase tracking-widest font-mono">Fleet utilization data</span>
+                <h2 className="text-3xl font-bold text-white tracking-tight mt-2">—</h2>
+                <span className="text-[10px] text-platinum/40 font-mono">No verified scheduling feed is connected</span>
               </div>
               <div className="glass-panel p-6 rounded-3xl border border-white/10 flex flex-col justify-between h-40">
-                <span className="text-[10px] text-platinum/50 uppercase tracking-widest font-mono">Peak Delay Congestion</span>
-                <h2 className="text-3xl font-bold text-white tracking-tight mt-2">35 mins</h2>
-                <span className="text-[10px] text-platinum/40 font-mono">London Heathrow (LHR) FBO peak</span>
+                <span className="text-[10px] text-platinum/50 uppercase tracking-widest font-mono">Live airport delay data</span>
+                <h2 className="text-3xl font-bold text-white tracking-tight mt-2">—</h2>
+                <span className="text-[10px] text-platinum/40 font-mono">No verified flight status provider is connected</span>
               </div>
               <div className="glass-panel p-6 rounded-3xl border border-white/10 flex flex-col justify-between h-40">
-                <span className="text-[10px] text-platinum/50 uppercase tracking-widest font-mono">Recommended Buffers</span>
-                <h2 className="text-3xl font-bold text-white tracking-tight mt-2">11%</h2>
-                <span className="text-[10px] text-platinum/40 font-mono">Hangar turnaround improvement targets</span>
+                <span className="text-[10px] text-platinum/50 uppercase tracking-widest font-mono">Operational recommendations</span>
+                <h2 className="text-3xl font-bold text-white tracking-tight mt-2">—</h2>
+                <span className="text-[10px] text-platinum/40 font-mono">Unavailable until validated operational data is connected</span>
               </div>
 
               {/* Operations Analytics Panel */}
@@ -651,12 +601,7 @@ export default function ARISConsole() {
                   data={fleet.map(f => f.idleHours)}
                   label="Average Idle hours by aircraft type"
                 />
-                <ModelTransparencyCard 
-                  modelName="FleetOptimizationOptimizer" 
-                  version="v1.2.0" 
-                  lastTrained={metrics?.metrics?.find((m: any) => m.modelName === 'FleetOptimizationOptimizer')?.lastTrained || new Date().toISOString()} 
-                  confidence={89} 
-                />
+                <ModelTransparencyCard />
               </div>
 
               {/* Operations Warnings Callouts */}
@@ -684,19 +629,19 @@ export default function ARISConsole() {
             <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
               {/* Metrics */}
               <div className="glass-panel p-6 rounded-3xl border border-white/10 flex flex-col justify-between h-40">
-                <span className="text-[10px] text-platinum/50 uppercase tracking-widest font-mono">Optimal prices elasticity</span>
-                <h2 className="text-3xl font-bold text-white tracking-tight mt-2">Low</h2>
-                <span className="text-[10px] text-platinum/40 font-mono">High demand density BOM-DWC</span>
+                <span className="text-[10px] text-platinum/50 uppercase tracking-widest font-mono">Predictive price elasticity</span>
+                <h2 className="text-3xl font-bold text-white tracking-tight mt-2">—</h2>
+                <span className="text-[10px] text-platinum/40 font-mono">No evaluated pricing model is available</span>
               </div>
               <div className="glass-panel p-6 rounded-3xl border border-white/10 flex flex-col justify-between h-40">
-                <span className="text-[10px] text-platinum/50 uppercase tracking-widest font-mono">Average Expected Yield Gain</span>
-                <h2 className="text-3xl font-bold text-white tracking-tight mt-2">+7.2%</h2>
-                <span className="text-[10px] text-platinum/40 font-mono">SerpAPI optimized ticket adjustments</span>
+                <span className="text-[10px] text-platinum/50 uppercase tracking-widest font-mono">Expected yield gain</span>
+                <h2 className="text-3xl font-bold text-white tracking-tight mt-2">—</h2>
+                <span className="text-[10px] text-platinum/40 font-mono">No evaluated pricing model is available</span>
               </div>
               <div className="glass-panel p-6 rounded-3xl border border-white/10 flex flex-col justify-between h-40">
-                <span className="text-[10px] text-platinum/50 uppercase tracking-widest font-mono">BOM-DWC popularity</span>
-                <h2 className="text-3xl font-bold text-white tracking-tight mt-2">94</h2>
-                <span className="text-[10px] text-platinum/40 font-mono">Demand score multiplier</span>
+                <span className="text-[10px] text-platinum/50 uppercase tracking-widest font-mono">Route demand forecast</span>
+                <h2 className="text-3xl font-bold text-white tracking-tight mt-2">—</h2>
+                <span className="text-[10px] text-platinum/40 font-mono">No validated forecast is available</span>
               </div>
 
               {/* Revenue Analytics Panel */}
@@ -706,12 +651,7 @@ export default function ARISConsole() {
                   data={pricing.map(p => p.recommendedPrice)}
                   label="Recommended flight ticket pricing adjustments (USD)"
                 />
-                <ModelTransparencyCard 
-                  modelName="ElasticityTariffOptimizer" 
-                  version="v1.4.2" 
-                  lastTrained={metrics?.metrics?.find((m: any) => m.modelName === 'ElasticityTariffOptimizer')?.lastTrained} 
-                  confidence={91} 
-                />
+                <ModelTransparencyCard />
               </div>
 
               {/* Revenue Alert Callouts */}
@@ -740,19 +680,19 @@ export default function ARISConsole() {
             <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
               {/* Metrics */}
               <div className="glass-panel p-6 rounded-3xl border border-white/10 flex flex-col justify-between h-40">
-                <span className="text-[10px] text-platinum/50 uppercase tracking-widest font-mono">Upgrade likelihood score</span>
-                <h2 className="text-3xl font-bold text-white tracking-tight mt-2">85%</h2>
-                <span className="text-[10px] text-platinum/40 font-mono">Sarah Jenkins upgrade forecast</span>
+                <span className="text-[10px] text-platinum/50 uppercase tracking-widest font-mono">Membership upgrade propensity</span>
+                <h2 className="text-3xl font-bold text-white tracking-tight mt-2">—</h2>
+                <span className="text-[10px] text-platinum/40 font-mono">No evaluated propensity model is available</span>
               </div>
               <div className="glass-panel p-6 rounded-3xl border border-white/10 flex flex-col justify-between h-40">
-                <span className="text-[10px] text-platinum/50 uppercase tracking-widest font-mono">VIP conversion probability</span>
-                <h2 className="text-3xl font-bold text-white tracking-tight mt-2">78%</h2>
-                <span className="text-[10px] text-platinum/40 font-mono">Premium members conversion rate</span>
+                <span className="text-[10px] text-platinum/50 uppercase tracking-widest font-mono">Membership conversion propensity</span>
+                <h2 className="text-3xl font-bold text-white tracking-tight mt-2">—</h2>
+                <span className="text-[10px] text-platinum/40 font-mono">No evaluated propensity model is available</span>
               </div>
               <div className="glass-panel p-6 rounded-3xl border border-white/10 flex flex-col justify-between h-40">
-                <span className="text-[10px] text-platinum/50 uppercase tracking-widest font-mono">Redemption Likelihood</span>
-                <h2 className="text-3xl font-bold text-white tracking-tight mt-2">82%</h2>
-                <span className="text-[10px] text-platinum/40 font-mono">Lounge voucher campaigns</span>
+                <span className="text-[10px] text-platinum/50 uppercase tracking-widest font-mono">Redemption propensity</span>
+                <h2 className="text-3xl font-bold text-white tracking-tight mt-2">—</h2>
+                <span className="text-[10px] text-platinum/40 font-mono">No evaluated propensity model is available</span>
               </div>
 
               {/* Marketing Analytics Panel */}
@@ -762,12 +702,7 @@ export default function ARISConsole() {
                   data={customers.map(c => c.lifetimeValue)}
                   label="Segment Lifetime value contributions (USD)"
                 />
-                <ModelTransparencyCard 
-                  modelName="RFMClusterer" 
-                  version="v1.1.0" 
-                  lastTrained={metrics?.metrics?.find((m: any) => m.modelName === 'RFMClusterer')?.lastTrained} 
-                  confidence={92} 
-                />
+                <ModelTransparencyCard />
               </div>
 
               {/* Marketing Target Insights */}
@@ -798,19 +733,19 @@ export default function ARISConsole() {
             <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
               {/* Metrics */}
               <div className="glass-panel p-6 rounded-3xl border border-white/10 flex flex-col justify-between h-40">
-                <span className="text-[10px] text-platinum/50 uppercase tracking-widest font-mono">Emerging Route confidence</span>
-                <h2 className="text-3xl font-bold text-white tracking-tight mt-2">88%</h2>
-                <span className="text-[10px] text-platinum/40 font-mono">Lucknow to Dubai (LKO-DXB) load model</span>
+                <span className="text-[10px] text-platinum/50 uppercase tracking-widest font-mono">Route recommendations</span>
+                <h2 className="text-3xl font-bold text-white tracking-tight mt-2">—</h2>
+                <span className="text-[10px] text-platinum/40 font-mono">No validated route model is available</span>
               </div>
               <div className="glass-panel p-6 rounded-3xl border border-white/10 flex flex-col justify-between h-40">
-                <span className="text-[10px] text-platinum/50 uppercase tracking-widest font-mono">Expected load factors</span>
-                <h2 className="text-3xl font-bold text-white tracking-tight mt-2">81%</h2>
-                <span className="text-[10px] text-platinum/40 font-mono">Lucknow Hub load forecast</span>
+                <span className="text-[10px] text-platinum/50 uppercase tracking-widest font-mono">Route load forecast</span>
+                <h2 className="text-3xl font-bold text-white tracking-tight mt-2">—</h2>
+                <span className="text-[10px] text-platinum/40 font-mono">No validated forecast is available</span>
               </div>
               <div className="glass-panel p-6 rounded-3xl border border-white/10 flex flex-col justify-between h-40">
-                <span className="text-[10px] text-platinum/50 uppercase tracking-widest font-mono">Expected monthly revenue</span>
-                <h2 className="text-3xl font-bold text-white tracking-tight mt-2">₹1.4 Cr/mo</h2>
-                <span className="text-[10px] text-platinum/40 font-mono">LKO-DXB regional projections</span>
+                <span className="text-[10px] text-platinum/50 uppercase tracking-widest font-mono">Route revenue estimate</span>
+                <h2 className="text-3xl font-bold text-white tracking-tight mt-2">—</h2>
+                <span className="text-[10px] text-platinum/40 font-mono">Route-level cost and revenue data are not available</span>
               </div>
 
               {/* Route Analytics Panel */}
@@ -820,12 +755,7 @@ export default function ARISConsole() {
                   data={routeRecs.map(r => r.expectedLoadFactor)}
                   label="Route load factor recommendations (%)"
                 />
-                <ModelTransparencyCard 
-                  modelName="RoutePredictor" 
-                  version="v3.0.1" 
-                  lastTrained={metrics?.metrics?.find((m: any) => m.modelName === 'RoutePredictor')?.lastTrained} 
-                  confidence={88} 
-                />
+                <ModelTransparencyCard />
               </div>
 
               {/* Route Insight Alerts */}
@@ -847,7 +777,6 @@ export default function ARISConsole() {
                       </p>
                       <div className="flex justify-between text-[9px] text-gold font-mono font-bold mt-1">
                         <span>Expected Revenue: {formatAmount(r.expectedRevenue)}</span>
-                        <span>Confidence: {r.confidence}%</span>
                       </div>
                     </div>
                   ))}
@@ -866,7 +795,7 @@ export default function ARISConsole() {
           <Sparkles className="w-5 h-5 text-gold" />
           <h3 className="text-lg font-serif font-bold text-white">Natural Language Decision Console</h3>
         </div>
-        <p className="text-platinum/50 text-xs font-light">Ask ARIS Core regarding route margins, capacity constraints, customer upgrades, and pricing indexes.</p>
+        <p className="text-platinum/50 text-xs font-light">Ask about recorded payment totals or historical destination search counts. Forecasting and propensity models are not available yet.</p>
 
         {/* Query Input Box */}
         <form 

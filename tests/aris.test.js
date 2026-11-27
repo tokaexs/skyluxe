@@ -11,6 +11,8 @@ describe('ARIS (Airline Reintelligence System) Routes', () => {
   let token;
 
   beforeAll(async () => {
+    // These endpoint tests exercise the recorded-data fallback when Python is unavailable.
+    global.fetch = jest.fn().mockRejectedValue(new Error('Python service unavailable in route test'));
     // Connect to test database
     await mongoose.connect(process.env.MONGODB_URI);
 
@@ -213,7 +215,8 @@ describe('ARIS (Airline Reintelligence System) Routes', () => {
       expect(res.body.summary).toHaveProperty('totalBookings');
       expect(res.body.summary).toHaveProperty('totalRevenue');
       expect(Array.isArray(res.body.insights)).toBeTruthy();
-      expect(res.body.insights[0]).toHaveProperty('title', 'Regional Revenue Lead');
+      expect(res.body.insights).toHaveLength(0);
+      expect(res.body.modelStatus).toBe('not_trained');
     });
   });
 
@@ -225,8 +228,7 @@ describe('ARIS (Airline Reintelligence System) Routes', () => {
 
       expect(res.statusCode).toBe(200);
       expect(Array.isArray(res.body)).toBeTruthy();
-      expect(res.body[0]).toHaveProperty('route', 'BOM-DWC');
-      expect(res.body[0]).toHaveProperty('demandIndex', 94);
+      expect(res.body).toHaveLength(0);
     });
   });
 
@@ -238,8 +240,7 @@ describe('ARIS (Airline Reintelligence System) Routes', () => {
 
       expect(res.statusCode).toBe(200);
       expect(Array.isArray(res.body)).toBeTruthy();
-      expect(res.body[0]).toHaveProperty('flightNumber', 'AI-101');
-      expect(res.body[0]).toHaveProperty('recommendedPrice', 26000);
+      expect(res.body).toHaveLength(0);
     });
   });
 
@@ -251,8 +252,7 @@ describe('ARIS (Airline Reintelligence System) Routes', () => {
 
       expect(res.statusCode).toBe(200);
       expect(Array.isArray(res.body)).toBeTruthy();
-      expect(res.body[0]).toHaveProperty('origin', 'LKO');
-      expect(res.body[0]).toHaveProperty('destination', 'DXB');
+      expect(res.body).toHaveLength(0);
     });
   });
 
@@ -264,8 +264,7 @@ describe('ARIS (Airline Reintelligence System) Routes', () => {
 
       expect(res.statusCode).toBe(200);
       expect(Array.isArray(res.body)).toBeTruthy();
-      expect(res.body[0]).toHaveProperty('aircraftModel', 'Gulfstream G700');
-      expect(res.body[0]).toHaveProperty('utilizationRate', 78);
+      expect(res.body).toHaveLength(0);
     });
   });
 
@@ -277,8 +276,7 @@ describe('ARIS (Airline Reintelligence System) Routes', () => {
 
       expect(res.statusCode).toBe(200);
       expect(Array.isArray(res.body)).toBeTruthy();
-      expect(res.body[0]).toHaveProperty('segment', 'VIP Jet Customer');
-      expect(res.body[0]).toHaveProperty('upgradeProbability', 82);
+      expect(res.body).toHaveLength(0);
     });
   });
 
@@ -289,8 +287,7 @@ describe('ARIS (Airline Reintelligence System) Routes', () => {
         .set('Authorization', `Bearer ${token}`);
 
       expect(res.statusCode).toBe(200);
-      expect(res.body).toHaveProperty('redemptionLikelihood', 82);
-      expect(res.body).toHaveProperty('couponRecommended', 'LOUNGE_VAL_100');
+      expect(res.body).toBeNull();
     });
 
     it('should reject requests missing user_id query parameter', async () => {
@@ -310,8 +307,7 @@ describe('ARIS (Airline Reintelligence System) Routes', () => {
 
       expect(res.statusCode).toBe(200);
       expect(Array.isArray(res.body)).toBeTruthy();
-      expect(res.body[0]).toHaveProperty('airport', 'DXB');
-      expect(res.body[0]).toHaveProperty('delayMinutes', 35);
+      expect(res.body).toHaveLength(0);
     });
   });
 
@@ -339,7 +335,8 @@ describe('ARIS (Airline Reintelligence System) Routes', () => {
       expect(res.body).toHaveProperty('category', 'revenue');
       expect(res.body).toHaveProperty('responseText');
       expect(res.body).toHaveProperty('chartData');
-      expect(res.body.actions.length).toBeGreaterThan(0);
+      expect(res.body.responseText).toMatch(/payment totals|No completed payment records/i);
+      expect(res.body.actions).toEqual([]);
     });
 
     it('should correctly parse top-destinations executive query', async () => {
@@ -351,6 +348,7 @@ describe('ARIS (Airline Reintelligence System) Routes', () => {
       expect(res.statusCode).toBe(200);
       expect(res.body).toHaveProperty('category', 'demand');
       expect(res.body).toHaveProperty('chartData');
+      expect(res.body.responseText).toMatch(/historical search counts|No destination search history/i);
     });
 
     it('should fall back gracefully to general query handling for unspecified directives', async () => {
@@ -360,7 +358,57 @@ describe('ARIS (Airline Reintelligence System) Routes', () => {
         .send({ query: 'Analyze general user feedback' });
 
       expect(res.statusCode).toBe(200);
-      expect(res.body).toHaveProperty('category', 'general');
+      expect(res.body).toHaveProperty('category', 'insufficient_data');
+    });
+  });
+
+  describe('ARIS authorization and model integrity', () => {
+    it('rejects ARIS requests without authentication', async () => {
+      await request(app).get('/api/v1/aris/executive/metrics').expect(401);
+    });
+
+    it('rejects authenticated non-admin users', async () => {
+      const user = await User.create({
+        firstName: 'Regular',
+        lastName: 'Customer',
+        email: 'regular-customer@skyluxe.test',
+        password: 'password123',
+        role: 'user'
+      });
+      const login = await request(app).post('/api/auth/login').send({
+        email: user.email,
+        password: 'password123'
+      });
+
+      await request(app)
+        .get('/api/v1/aris/executive/metrics')
+        .set('Authorization', `Bearer ${login.body.token}`)
+        .expect(403);
+    });
+
+    it('does not claim model training or accept synthetic production data', async () => {
+      const training = await request(app)
+        .post('/api/v1/aris/train-models')
+        .set('Authorization', `Bearer ${token}`)
+        .expect(409);
+      expect(training.body.status).toBe('not_trained');
+
+      const seeding = await request(app)
+        .post('/api/v1/aris/seed-synthetic')
+        .set('Authorization', `Bearer ${token}`)
+        .expect(410);
+      expect(seeding.body.status).toBe('disabled');
+    });
+
+    it('returns unavailable instead of inventing demand, price, or route predictions', async () => {
+      for (const path of ['/predict-demand', '/predict-pricing', '/recommend-routes']) {
+        const response = await request(app)
+          .post(`/api/v1/aris${path}`)
+          .set('Authorization', `Bearer ${token}`)
+          .send({ route: 'BOM-DWC', current_price: 1000 });
+        expect(response.statusCode).toBe(409);
+        expect(response.body.status).toBe('insufficient_data');
+      }
     });
   });
 });

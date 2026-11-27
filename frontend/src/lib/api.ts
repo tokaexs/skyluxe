@@ -57,6 +57,8 @@ export const api = {
   get: <T>(endpoint: string, options?: RequestInit) => request<T>(endpoint, { ...options, method: "GET" }),
   post: <T>(endpoint: string, body?: any, options?: RequestInit) =>
     request<T>(endpoint, { ...options, method: "POST", body: body ? JSON.stringify(body) : undefined }),
+  put: <T>(endpoint: string, body?: unknown, options?: RequestInit) =>
+    request<T>(endpoint, { ...options, method: "PUT", body: body ? JSON.stringify(body) : undefined }),
   patch: <T>(endpoint: string, body?: any, options?: RequestInit) =>
     request<T>(endpoint, { ...options, method: "PATCH", body: body ? JSON.stringify(body) : undefined }),
   delete: <T>(endpoint: string, options?: RequestInit) => request<T>(endpoint, { ...options, method: "DELETE" }),

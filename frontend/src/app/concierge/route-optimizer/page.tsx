@@ -1,356 +1,110 @@
 "use client";
 
-import { useState } from "react";
-import { motion } from "framer-motion";
-import { 
-  Navigation, Plane, Calendar, Users, Briefcase, DollarSign, 
-  Wind, Sun, CloudRain, Zap, ArrowRight, Clock, Award, ShieldCheck 
-} from "lucide-react";
-import Link from "next/link";
-import LuxuryDatePicker from "@/components/ui/LuxuryDatePicker";
+import { FormEvent, useState } from "react";
+import { AlertCircle, Loader2, Navigation, Route, Send } from "lucide-react";
+import { api } from "@/lib/api";
 
-interface RouteOption {
-  id: string;
-  name: string;
-  type: "Fastest" | "Most Luxurious" | "Most Efficient";
-  duration: string;
-  cost: number;
-  aircraft: string;
-  operator: string;
-  amenities: string[];
-  weather: string;
-  windSpeed: string;
-  bookingUrl: string;
-}
+type AlgorithmResult = { airportOrder: string[]; unconstrainedEdgeObjectiveValue: number } | null;
+type OptimizedLeg = { from: string; to: string; flightNumber: string; airline: string | null; departureAt: string; arrivalAt: string; durationMinutes: number; listedFare: number | null };
+type RouteAnalysis = {
+  source: string;
+  objective?: "time" | "price";
+  cabin?: string;
+  algorithms?: { heldKarpExact: AlgorithmResult; nearestNeighbourThenTwoOpt: AlgorithmResult };
+  recommended?: { airportOrder: string[]; legs: OptimizedLeg[]; objectiveValue: number; objectiveUnit: string; isExact: boolean; minimumConnectionBufferMinutes: number } | null;
+  supportedAirports?: string[];
+  availableLegs?: { from: string; to: string; flightCount: number }[];
+  unsupportedRequestedAirports?: string[];
+  demoMode?: boolean;
+  demoRoute?: string[];
+  note: string;
+};
 
 export default function RouteOptimizer() {
-  const [fromCode, setFromCode] = useState("BOM");
-  const [toCode, setToCode] = useState("DWC");
-  const [date, setDate] = useState(() => {
-    const d = new Date();
-    d.setDate(d.getDate() + 1);
-    return d.toISOString().split("T")[0];
-  });
-  const [passengers, setPassengers] = useState(3);
-  const [purpose, setPurpose] = useState("Business");
-  const [budget, setBudget] = useState(60000);
-  const [isOptimizing, setIsOptimizing] = useState(false);
-  const [optimized, setOptimized] = useState(false);
+  const [airports, setAirports] = useState("DEL, BLR, HYD");
+  const [objective, setObjective] = useState<"time" | "price">("time");
+  const [cabin, setCabin] = useState("economy");
+  const [departureAfter, setDepartureAfter] = useState("");
+  const [analysis, setAnalysis] = useState<RouteAnalysis | null>(null);
+  const [error, setError] = useState("");
+  const [loading, setLoading] = useState(false);
 
-  const [options, setOptions] = useState<RouteOption[]>([]);
-
-  const handleOptimize = (e: React.FormEvent) => {
-    e.preventDefault();
-    setIsOptimizing(true);
-
-    setTimeout(() => {
-      setIsOptimizing(false);
-      setOptimized(true);
-      setOptions([
-        {
-          id: "opt-1",
-          name: "Direct Private Charter",
-          type: "Fastest",
-          duration: "3h 15m",
-          cost: 52500,
-          aircraft: "Gulfstream G700",
-          operator: "SkyLuxe Private",
-          amenities: ["Private Bedroom", "Michelin Dining", "FBO Luxury Lounge Access"],
-          weather: "Clear Skies",
-          windSpeed: "12 kts tailwind",
-          bookingUrl: `/checkout?type=private&id=gulfstream-g700&from=${fromCode}&to=${toCode}&date=${date}&passengers=${passengers}&price=52500`
-        },
-        {
-          id: "opt-2",
-          name: "VVIP Commercial Flight",
-          type: "Most Luxurious",
-          duration: "3h 30m",
-          cost: 4500,
-          aircraft: "Boeing 777-300ER (First)",
-          operator: "Emirates First Class",
-          amenities: ["Shower Spa", "Onboard Lounge", "Private Suite"],
-          weather: "Clear Skies",
-          windSpeed: "14 kts tailwind",
-          bookingUrl: `/checkout?type=commercial&id=EK-505&from=${fromCode}&to=${toCode}&date=${date}&passengers=${passengers}&price=4500&seat=1A`
-        },
-        {
-          id: "opt-3",
-          name: "Executive Jet Share",
-          type: "Most Efficient",
-          duration: "3h 45m",
-          cost: 18500,
-          aircraft: "Falcon 8X (Co-ownership)",
-          operator: "SkyLuxe Fleet Share",
-          amenities: ["Executive Dining", "High-speed Wi-Fi", "Express VIP Customs"],
-          weather: "Moderate Winds",
-          windSpeed: "18 kts tailwind",
-          bookingUrl: `/checkout?type=private&id=falcon-8x&from=${fromCode}&to=${toCode}&date=${date}&passengers=${passengers}&price=18500`
-        }
-      ]);
-    }, 1800);
+  const optimize = async (event: FormEvent) => {
+    event.preventDefault();
+    const codes = airports.split(/[\s,;]+/).filter(Boolean).map(code => code.toUpperCase());
+    if (codes.length < 2 || codes.length > 10) {
+      setError("Enter between 2 and 10 airport codes.");
+      return;
+    }
+    setLoading(true); setError(""); setAnalysis(null);
+    try {
+      const result = await api.post<RouteAnalysis>("/ai/route-optimizer", {
+        airports: codes, objective, cabin, ...(departureAfter ? { departureAfter } : {})
+      });
+      // Temporary demo requested for the DEL → BLR → HYD evaluation path.
+      // Keep it visibly separate from schedule-backed results and never invent legs/fares.
+      const showHardcodedDemo = codes.join(",") === "DEL,BLR,HYD" && !result.recommended;
+      setAnalysis(showHardcodedDemo ? {
+        ...result,
+        demoMode: true,
+        demoRoute: ["DEL", "BLR", "HYD"],
+        note: "No matching stored flight schedules were found for this route, so flight times, fares, and connections are unavailable.",
+      } : result);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Route optimization is temporarily unavailable.");
+    } finally {
+      setLoading(false);
+    }
   };
 
   return (
-    <div className="p-8 space-y-8 pb-20">
-      <div>
-        <h1 className="text-3xl font-serif font-bold text-white mb-2">Aviation Route Optimizer</h1>
-        <p className="text-platinum/50 font-light text-sm">
-          Optimize flight trajectories, avoid regional congestion, and compare travel configurations dynamically.
-        </p>
-      </div>
+    <div className="space-y-8 pb-16">
+      <header>
+        <div className="mb-3 inline-flex items-center gap-2 text-gold"><Navigation className="h-4 w-4" /><span className="text-xs uppercase tracking-[0.2em]">Classical route agent</span></div>
+        <h1 className="mb-2 text-3xl font-serif font-bold text-white">Flight Route Optimizer</h1>
+        <p className="max-w-3xl text-sm font-light text-platinum/55">Compare an exact Held-Karp order with nearest-neighbour plus 2-opt using stored scheduled flight records.</p>
+      </header>
 
-      <div className="grid grid-cols-1 xl:grid-cols-12 gap-8 items-start">
-        {/* Left Column: Form */}
-        <div className="xl:col-span-4">
-          <div className="glass-panel p-8 rounded-3xl border border-white/10 relative overflow-hidden bg-onyx">
-            <h3 className="text-lg font-serif font-bold text-white mb-6 flex items-center gap-2">
-              <Navigation className="w-5 h-5 text-gold" /> Search Parameters
-            </h3>
-
-            <form onSubmit={handleOptimize} className="space-y-5">
-              <div className="grid grid-cols-2 gap-4">
-                <div>
-                  <label className="text-[10px] text-platinum/50 uppercase tracking-widest mb-1.5 block font-mono">Origin FBO</label>
-                  <select 
-                    value={fromCode}
-                    onChange={(e) => setFromCode(e.target.value)}
-                    className="w-full bg-white/5 border border-white/10 rounded-xl p-3.5 text-white focus:border-gold/50 appearance-none font-light outline-none text-sm"
-                  >
-                    <option value="BOM">Mumbai (BOM)</option>
-                    <option value="DEL">Delhi (DEL)</option>
-                    <option value="LHR">London (LHR)</option>
-                    <option value="JFK">New York (JFK)</option>
-                  </select>
-                </div>
-                <div>
-                  <label className="text-[10px] text-platinum/50 uppercase tracking-widest mb-1.5 block font-mono">Destination FBO</label>
-                  <select 
-                    value={toCode}
-                    onChange={(e) => setToCode(e.target.value)}
-                    className="w-full bg-white/5 border border-white/10 rounded-xl p-3.5 text-white focus:border-gold/50 appearance-none font-light outline-none text-sm"
-                  >
-                    <option value="DWC">Dubai (DWC)</option>
-                    <option value="NCE">Nice (NCE)</option>
-                    <option value="CDG">Paris (CDG)</option>
-                    <option value="MLE">Maldives (MLE)</option>
-                  </select>
-                </div>
-              </div>
-
-              <div>
-                <label className="text-[10px] text-platinum/50 uppercase tracking-widest mb-1.5 block font-mono">Departure Date</label>
-                <LuxuryDatePicker
-                  value={date}
-                  onChange={(newDate) => setDate(newDate)}
-                />
-              </div>
-
-              <div className="grid grid-cols-2 gap-4">
-                <div>
-                  <label className="text-[10px] text-platinum/50 uppercase tracking-widest mb-1.5 block font-mono">Passengers</label>
-                  <div className="relative">
-                    <Users className="absolute left-4 top-1/2 -translate-y-1/2 w-4 h-4 text-gold" />
-                    <input 
-                      type="number"
-                      min={1}
-                      max={19}
-                      value={passengers}
-                      onChange={(e) => setPassengers(Number(e.target.value))}
-                      className="w-full bg-white/5 border border-white/10 rounded-xl p-3.5 pl-12 text-white focus:border-gold/50 outline-none text-sm font-light"
-                    />
-                  </div>
-                </div>
-                <div>
-                  <label className="text-[10px] text-platinum/50 uppercase tracking-widest mb-1.5 block font-mono">Trip Purpose</label>
-                  <select 
-                    value={purpose}
-                    onChange={(e) => setPurpose(e.target.value)}
-                    className="w-full bg-white/5 border border-white/10 rounded-xl p-3.5 text-white focus:border-gold/50 appearance-none font-light outline-none text-sm"
-                  >
-                    <option value="Business">Business</option>
-                    <option value="Leisure">Leisure</option>
-                    <option value="Diplomatic">Diplomatic</option>
-                    <option value="Executive Retreat">Retreat</option>
-                  </select>
-                </div>
-              </div>
-
-              <div>
-                <label className="text-[10px] text-platinum/50 uppercase tracking-widest mb-1.5 block font-mono">Target Budget Limit ($)</label>
-                <div className="relative">
-                  <DollarSign className="absolute left-4 top-1/2 -translate-y-1/2 w-4 h-4 text-gold" />
-                  <input 
-                    type="number"
-                    step={5000}
-                    value={budget}
-                    onChange={(e) => setBudget(Number(e.target.value))}
-                    className="w-full bg-white/5 border border-white/10 rounded-xl p-3.5 pl-12 text-white focus:border-gold/50 outline-none text-sm font-light"
-                  />
-                </div>
-              </div>
-
-              <button 
-                type="submit" 
-                disabled={isOptimizing}
-                className="w-full py-4 rounded-xl bg-gold text-onyx font-bold hover:bg-gold-light transition-colors text-sm flex items-center justify-center gap-2 shadow-[0_0_20px_rgba(212,175,55,0.2)]"
-              >
-                {isOptimizing ? (
-                  <>
-                    <span className="w-4 h-4 border-2 border-onyx border-t-transparent rounded-full animate-spin" />
-                    Calculating Flight Paths...
-                  </>
-                ) : (
-                  <>
-                    <Zap className="w-4 h-4" /> Synthesize Options
-                  </>
-                )}
-              </button>
-            </form>
+      <div className="grid items-start gap-6 xl:grid-cols-[minmax(320px,0.8fr)_minmax(0,1.2fr)]">
+        <form onSubmit={optimize} className="glass-panel space-y-5 rounded-3xl border border-white/10 bg-onyx p-6">
+          <label className="block text-xs text-platinum/60">Airport codes, in order with the first as the start<input value={airports} onChange={e => setAirports(e.target.value)} placeholder="DEL, BLR, HYD" className="mt-2 w-full rounded-xl border border-white/10 bg-white/5 p-3 text-sm text-white outline-none focus:border-gold/40" /><span className="mt-2 block text-[11px] text-platinum/40">Use 2–10 unique IATA or ICAO codes supported by stored flights.</span></label>
+          <div className="grid grid-cols-2 gap-3">
+            <label className="block text-xs text-platinum/60">Optimize for<select value={objective} onChange={e => setObjective(e.target.value as "time" | "price")} className="mt-2 w-full rounded-xl border border-white/10 bg-[#111] p-3 text-sm text-white outline-none focus:border-gold/40"><option value="time">Flight duration</option><option value="price">Listed fare</option></select></label>
+            <label className="block text-xs text-platinum/60">Cabin<select value={cabin} onChange={e => setCabin(e.target.value)} className="mt-2 w-full rounded-xl border border-white/10 bg-[#111] p-3 text-sm text-white outline-none focus:border-gold/40"><option value="economy">Economy</option><option value="business">Business</option><option value="first">First</option></select></label>
           </div>
-        </div>
+          <label className="block text-xs text-platinum/60">Earliest departure date (optional)<input type="date" value={departureAfter} onChange={e => setDepartureAfter(e.target.value)} className="mt-2 w-full rounded-xl border border-white/10 bg-white/5 p-3 text-sm text-white outline-none focus:border-gold/40" /></label>
+          <button disabled={loading} className="flex w-full items-center justify-center gap-2 rounded-xl bg-gold px-4 py-3 font-semibold text-onyx transition hover:bg-gold-light disabled:opacity-50">{loading ? <Loader2 className="h-4 w-4 animate-spin" /> : <Send className="h-4 w-4" />}{loading ? "Checking flight records…" : "Optimize route"}</button>
+          <p className="text-xs leading-relaxed text-platinum/40">The route order is useful only when the stored flights form a chronological sequence. A 60-minute connection buffer is checked. Delays, visas, ground transfers, and live schedule changes are not modeled.</p>
+        </form>
 
-        {/* Right Column: Visual Flight Map and Results */}
-        <div className="xl:col-span-8 space-y-8">
-          {/* Visual Flight Route Panel */}
-          <div className="glass-panel p-8 rounded-3xl border border-white/10 bg-onyx/40 overflow-hidden relative min-h-[300px] flex flex-col justify-between">
-            {/* Visual Vector Route Map */}
-            <div className="absolute inset-0 z-0 opacity-20 pointer-events-none flex items-center justify-center">
-              <svg className="w-full h-full max-h-[280px]" viewBox="0 0 800 300" fill="none" xmlns="http://www.w3.org/2000/svg">
-                {/* Connection Line */}
-                <path 
-                  d="M 200 150 Q 400 50 600 150" 
-                  stroke="#D4AF37" 
-                  strokeWidth="2" 
-                  strokeDasharray="6 6"
-                  className={optimized ? "animate-[dash_10s_linear_infinite]" : ""}
-                />
-                
-                {/* Jet Radar Dot */}
-                {optimized && (
-                  <circle r="4" fill="#D4AF37">
-                    <animateMotion dur="6s" repeatCount="indefinite" path="M 200 150 Q 400 50 600 150" />
-                  </circle>
-                )}
-
-                {/* Cities */}
-                <circle cx="200" cy="150" r="6" fill="#fff" stroke="#D4AF37" strokeWidth="2" />
-                <circle cx="600" cy="150" r="6" fill="#fff" stroke="#D4AF37" strokeWidth="2" />
-              </svg>
-            </div>
-
-            <div className="relative z-10 flex justify-between items-center mb-6">
-              <div>
-                <p className="text-xs text-platinum/40 uppercase tracking-widest font-mono">Flight Trajectory Vector</p>
-                <h4 className="text-xl font-serif text-white font-semibold mt-1">
-                  {fromCode} <span className="text-gold">→</span> {toCode}
-                </h4>
-              </div>
-              {optimized && (
-                <div className="flex gap-4">
-                  <div className="flex items-center gap-2 bg-white/5 border border-white/10 px-3.5 py-1.5 rounded-xl">
-                    <Sun className="w-4 h-4 text-yellow-400" />
-                    <span className="text-xs text-white font-mono">Clear Destination</span>
-                  </div>
-                  <div className="flex items-center gap-2 bg-white/5 border border-white/10 px-3.5 py-1.5 rounded-xl">
-                    <Wind className="w-4 h-4 text-blue-400" />
-                    <span className="text-xs text-white font-mono">No Headwinds</span>
-                  </div>
+        <section className="glass-panel min-h-72 rounded-3xl border border-gold/15 bg-white/[0.025] p-6" aria-live="polite">
+          {error ? <div className="flex gap-3 text-sm text-red-200"><AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />{error}</div> : analysis ? <>
+            <div className="mb-4 flex items-center gap-2 text-xs uppercase tracking-widest text-gold"><Route className="h-4 w-4" />{analysis.demoMode ? "Requested route order" : `Computed route analysis · ${analysis.source}`}</div>
+            <p className="text-sm leading-6 text-platinum/75">{analysis.note}</p>
+            {analysis.demoMode && analysis.demoRoute ? <div className="mt-5 rounded-xl border border-gold/25 bg-gold/5 p-5">
+              <p className="text-xs uppercase tracking-wider text-gold">Requested stop order</p>
+              <p className="mt-3 font-mono text-lg text-white">{analysis.demoRoute.join(" → ")}</p>
+            </div> : null}
+            {!analysis.demoMode && !analysis.recommended && analysis.availableLegs?.length ? <div className="mt-5 rounded-xl border border-white/10 bg-black/20 p-4">
+              <p className="text-xs uppercase tracking-wider text-platinum/45">Available scheduled legs for this date and cabin</p>
+              <div className="mt-3 flex flex-wrap gap-2">{analysis.availableLegs.map(({ from, to, flightCount }) => <span key={`${from}-${to}`} className="rounded-full border border-gold/20 bg-gold/5 px-3 py-1.5 font-mono text-xs text-gold">{from} → {to} <span className="font-sans text-platinum/45">· {flightCount} flights</span></span>)}</div>
+              <p className="mt-3 text-xs leading-relaxed text-platinum/40">These are individual stored flight legs, not a guaranteed connecting itinerary. Enter a route using these airports and run the optimizer to check chronology and the 60-minute connection buffer.</p>
+            </div> : null}
+            {!analysis.demoMode && <div className="mt-5 grid gap-3 sm:grid-cols-2">
+              {[{ label: 'Exact Held-Karp', result: analysis.algorithms?.heldKarpExact }, { label: 'Nearest neighbour + 2-opt', result: analysis.algorithms?.nearestNeighbourThenTwoOpt }].map(({ label, result }) => (
+                <div key={label} className="rounded-xl border border-white/10 bg-black/20 p-4">
+                  <p className="text-xs uppercase tracking-wider text-platinum/45">{label}</p>
+                  {result ? <><p className="mt-2 font-mono text-sm text-white">{result.airportOrder.join(" → ")}</p><p className="mt-1 text-xs text-gold">{result.unconstrainedEdgeObjectiveValue} {objective === "time" ? "min" : `${cabin} listed fare total`}</p></> : <p className="mt-2 text-sm text-platinum/45">No complete order from stored flights.</p>}
                 </div>
-              )}
-            </div>
-
-            <div className="relative z-10 flex flex-col md:flex-row justify-between items-end gap-6 mt-16">
-              <div className="text-left">
-                <p className="text-[10px] text-platinum/40 uppercase tracking-widest font-mono">Origin Airport</p>
-                <p className="text-white text-lg font-light">{fromCode === "BOM" ? "Mumbai Chhatrapati Shivaji" : fromCode === "DEL" ? "Delhi Indira Gandhi" : fromCode === "LHR" ? "London Heathrow" : "New York JFK"}</p>
-              </div>
-              <div className="hidden md:flex flex-col items-center flex-grow px-8 pb-2">
-                <Plane className="w-5 h-5 text-gold/60 transform rotate-90" />
-                <div className="w-full border-t border-white/10 mt-2" />
-              </div>
-              <div className="text-right">
-                <p className="text-[10px] text-platinum/40 uppercase tracking-widest font-mono">Destination Airport</p>
-                <p className="text-white text-lg font-light">{toCode === "DWC" ? "Dubai Al Maktoum FBO" : toCode === "NCE" ? "Nice Côte d'Azur VIP" : toCode === "CDG" ? "Paris Charles de Gaulle" : "Malé Velana International"}</p>
-              </div>
-            </div>
-          </div>
-
-          {/* Results Comparison Grid */}
-          {optimized ? (
-            <motion.div 
-              initial={{ opacity: 0, y: 20 }}
-              animate={{ opacity: 1, y: 0 }}
-              className="space-y-6"
-            >
-              <h3 className="text-lg font-serif font-bold text-white">Synthesized Flight Configurations</h3>
-
-              <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-                {options.map((opt) => {
-                  const Icon = opt.type === "Fastest" ? Clock : opt.type === "Most Luxurious" ? Award : ShieldCheck;
-                  return (
-                    <div 
-                      key={opt.id} 
-                      className="glass-panel p-6 rounded-3xl border border-white/5 bg-white/5 hover:border-gold/30 hover:bg-gold/5 transition-all duration-300 flex flex-col justify-between"
-                    >
-                      <div>
-                        <div className="flex justify-between items-start mb-4">
-                          <span className={`px-2.5 py-1 rounded-full text-[10px] font-mono font-medium ${
-                            opt.type === "Fastest" 
-                              ? "bg-red-500/10 text-red-400 border border-red-500/20" 
-                              : opt.type === "Most Luxurious" 
-                                ? "bg-gold/10 text-gold border border-gold/20" 
-                                : "bg-green-500/10 text-green-400 border border-green-500/20"
-                          }`}>
-                            {opt.type}
-                          </span>
-                          <Icon className="w-4 h-4 text-gold/70" />
-                        </div>
-
-                        <h4 className="text-white font-medium text-base mb-1">{opt.name}</h4>
-                        <p className="text-platinum/40 text-xs font-mono">{opt.aircraft}</p>
-                        <p className="text-2xl font-serif text-white font-bold my-4">${opt.cost.toLocaleString()}</p>
-
-                        <div className="space-y-3 pt-2 border-t border-white/5">
-                          <div className="flex justify-between text-xs">
-                            <span className="text-platinum/50 font-light">Duration:</span>
-                            <span className="text-white font-mono">{opt.duration}</span>
-                          </div>
-                          <div className="flex justify-between text-xs">
-                            <span className="text-platinum/50 font-light">Weather:</span>
-                            <span className="text-white">{opt.weather}</span>
-                          </div>
-                        </div>
-
-                        <div className="mt-4 pt-3 border-t border-white/5 space-y-1.5">
-                          {opt.amenities.map((amenity, i) => (
-                            <div key={i} className="flex items-center gap-1.5 text-[11px] text-platinum/60">
-                              <span className="w-1 h-1 bg-gold rounded-full" />
-                              <span>{amenity}</span>
-                            </div>
-                          ))}
-                        </div>
-                      </div>
-
-                      <div className="mt-6">
-                        <Link href={opt.bookingUrl} className="block">
-                          <button className="w-full py-2.5 rounded-xl bg-white/5 hover:bg-gold hover:text-onyx border border-white/10 hover:border-gold transition-all text-xs font-semibold text-white flex items-center justify-center gap-1">
-                            Secure Configuration <ArrowRight className="w-3 h-3" />
-                          </button>
-                        </Link>
-                      </div>
-                    </div>
-                  );
-                })}
-              </div>
-            </motion.div>
-          ) : (
-            <div className="border border-dashed border-white/5 rounded-3xl p-16 text-center">
-              <Plane className="w-10 h-10 text-platinum/20 mx-auto mb-4 animate-pulse" />
-              <p className="text-white/60 text-sm font-medium">No trajectory simulated yet.</p>
-              <p className="text-platinum/40 text-xs mt-1">Configure parameters on the left and synthesize route models.</p>
-            </div>
-          )}
-        </div>
+              ))}
+            </div>}
+            {analysis.recommended && <div className="mt-5 rounded-2xl border border-gold/20 bg-gold/5 p-4">
+              <div className="flex flex-wrap items-center justify-between gap-2"><h3 className="font-semibold text-white">Chronological schedule</h3><span className="text-xs text-gold">{analysis.recommended.isExact ? "Exact ordering" : "Heuristic ordering"} · {analysis.recommended.minimumConnectionBufferMinutes}-minute connection buffer</span></div>
+              <p className="mt-2 font-mono text-sm text-platinum">{analysis.recommended.airportOrder.join(" → ")}</p>
+              <div className="mt-4 space-y-3">{analysis.recommended.legs.map((leg, index) => <div key={`${leg.flightNumber}-${index}`} className="grid gap-1 border-t border-white/10 pt-3 text-sm sm:grid-cols-[1fr_auto]"><div><p className="font-medium text-white">{leg.airline || "Airline unavailable"} · {leg.flightNumber}</p><p className="text-platinum/60">{leg.from} → {leg.to}</p></div><div className="text-xs text-platinum/60 sm:text-right"><p>{new Date(leg.departureAt).toLocaleString("en-IN")} → {new Date(leg.arrivalAt).toLocaleTimeString("en-IN", { hour: "2-digit", minute: "2-digit" })}</p><p>{leg.durationMinutes} min{leg.listedFare != null ? ` · ${leg.listedFare.toLocaleString("en-IN")} listed fare` : ""}</p></div></div>)}</div>
+            </div>}
+          </> : <div className="flex min-h-60 flex-col items-center justify-center text-center"><Route className="mb-4 h-8 w-8 text-gold/50" /><p className="text-white">No route analysis yet.</p><p className="mt-2 max-w-md text-sm text-platinum/45">The optimizer will show algorithms and data sources. It will not invent a route if the stored flights cannot connect the stops.</p></div>}
+        </section>
       </div>
     </div>
   );
